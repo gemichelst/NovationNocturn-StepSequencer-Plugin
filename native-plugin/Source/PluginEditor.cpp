@@ -24,8 +24,13 @@ NovationNocturnEditor::NovationNocturnEditor(NovationNocturnProcessor& p)
     brandBtn_.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
     brandBtn_.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
     brandBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc100);
-    brandBtn_.setTooltip("Return to the Step Sequencer view.");
-    brandBtn_.onClick = [this]() { selectTab(ActiveTab::Sequencer); };
+    brandBtn_.setTooltip("About NOCTURN.sequencer — developer info & links.");
+    brandBtn_.onClick = [this]()
+    {
+        aboutModal_.setBounds(getLocalBounds());
+        aboutModal_.setVisible(true);
+        aboutModal_.toFront(true);
+    };
     addAndMakeVisible(brandBtn_);
 
     // Nav tabs
@@ -90,6 +95,9 @@ NovationNocturnEditor::NovationNocturnEditor(NovationNocturnProcessor& p)
     viewport_.setViewedComponent(&content_, false);
     viewport_.setScrollBarsShown(true, false);
     addAndMakeVisible(viewport_);
+
+    aboutModal_.onClose = [this]() { aboutModal_.setVisible(false); };
+    addChildComponent(aboutModal_);
 
     selectTab(proc_.getActiveTab());
     refreshHeader();
@@ -226,7 +234,8 @@ void NovationNocturnEditor::paint(juce::Graphics& g)
     g.drawHorizontalLine(fy, 0.0f, static_cast<float>(getWidth()));
     g.setColour(theme::kZinc500);
     g.setFont(theme::uiFont(11.0f));
-    g.drawText("NOCTURN.sequencer · v" NOCTURN_APP_VERSION " (VST3 / AU)",
+    g.drawText(juce::String("NOCTURN.sequencer · v" NOCTURN_APP_VERSION)
+               + (proc_.isStandalone() ? " (Standalone)" : " (VST3 / AU)"),
                20, fy, 420, 32, juce::Justification::centredLeft, false);
     g.drawText("Spacebar to play/stop · Hold CC 81 for SHIFT · MIDI Out Ch " +
                juce::String(proc_.getSequencer().getChaseSettings().midiOutChannel),
@@ -288,7 +297,7 @@ void NovationNocturnEditor::resized()
     }
     else if (tab == ActiveTab::Daemon)
     {
-        const int dh = std::max(640, vpH - 28);
+        const int dh = std::max(daemonComp_.getPreferredHeight(), vpH - 28);
         daemonComp_.setBounds(padX, 14, innerW, dh);
         content_.setSize(w - 12, dh + 28);
     }
@@ -298,6 +307,9 @@ void NovationNocturnEditor::resized()
         helpComp_.setBounds(padX, 14, innerW, hh);
         content_.setSize(w - 12, hh + 28);
     }
+
+    if (aboutModal_.isVisible())
+        aboutModal_.setBounds(getLocalBounds());
 }
 
 } // namespace nocturn

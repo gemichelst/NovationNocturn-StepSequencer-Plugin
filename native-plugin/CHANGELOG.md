@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [`1.9.0.0`] — 2026-12-29
+
+### Added
+- **Native About Overlay (`AboutModalComponent`)**: Clicking **`NOCTURN.sequencer`** in the native Standalone / VST3 / AU top bar now opens the developer overlay matching the web app (`gemichelst aka doerd`, clickable `doerd.de`, `buntepanther.com`, and `github.com/gemichelst/NovationNocturnSequencer` links, `Esc`/backdrop dismiss, vector external-link arrows).
+- **Native macOS Installer ZIP Builder (`MacInstallerBuilder`)**: Added full C++ port of `src/utils/macInstaller.ts` (`NOCTURNsequencer-LaunchDaemon_v1.9.0.0.zip` and `NOVATION.sequencer.v1.9.0.0_installer.zip` with Intel `x86_64` and Apple Silicon `arm64` launchers).
+- **Daemon Tab 1:1 Parity (Native Plugin & Standalone)**: Added **`Download macOS Installer (.zip)`** button alongside **`Download Bundle (.zip)`**, **`Fixed defaults`** lock badge, `launchd` `~` expansion note, clickable **`macOS Installer Download Targets`** card (`https://tools.doerd.de/NOCTURNsequencer/...`), archive filename captions, dismissible export status banner, exact archive code-preview headers, and `Copy` → `Copied` feedback.
+
+### Fixed
+- **Pitch Encoder Double-Click Reset (Native Plugin & Standalone)**: Added `RotaryEncoderComponent::setDefaultValue(int)` so double-clicking `K1`–`K8` on **Sample Pitch (`PCH`)** resets to **`0 st` (`MIDI 64`)** instead of `-12 st` (`0`), matching the web app.
+- **Standalone Footer Label**: `PluginEditor` now displays **`(Standalone)`** when running as a standalone app and **`(VST3 / AU)`** inside a DAW host.
+- **Help Tab Details**: Updated `HelpComponent` to show custom loaded sample names in the `K1`–`K8` inspector and list `Bitwig Studio, Maschine, Studio One,` alongside the other DAWs in the MIDI warning card.
+- **Daemon Tab Height & Resize**: Switched `PluginEditor` Daemon tab height to `LaunchDaemonComponent::getPreferredHeight()` and triggered parent editor resize when the export status banner opens/closes so no controls ever clip.
+
+---
+
 ## [`1.8.0.0`] — 2026-12-29
 
 ### Added

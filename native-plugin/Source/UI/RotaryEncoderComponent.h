@@ -29,6 +29,7 @@ public:
                    const juce::String& modeLabel = {});
     void setAccent(Accent accent);
     void setHasTouch(bool hasTouch) noexcept { hasTouch_ = hasTouch; }
+    void setDefaultValue(int defaultVal) noexcept { defaultValue_ = juce::jlimit(0, 127, defaultVal); }
 
     std::function<void(int nextValue, int delta)> onChange;
     std::function<void(bool touched)>             onTouchChange;
@@ -46,6 +47,7 @@ private:
     Size         size_;
     Accent       accent_;
     int          value_ = 0;
+    int          defaultValue_ = 0;
     bool         touched_ = false;
     bool         dragging_ = false;
     bool         hasTouch_ = true;

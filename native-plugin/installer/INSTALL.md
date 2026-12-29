@@ -1,4 +1,4 @@
-NOCTURN.sequencer v1.8.0.0 — macOS Installer Archive
+NOCTURN.sequencer v1.9.0.0 — macOS Installer Archive
 =======================================================
 
 This archive includes separate macOS installers for Apple Silicon and Intel:
@@ -7,7 +7,7 @@ This archive includes separate macOS installers for Apple Silicon and Intel:
   - install_macos_intel.command           (Intel — x86_64)
 
 How to run:
-  1. Unzip NOVATION.sequencer.v1.8.0.0_installer.zip.
+  1. Unzip NOVATION.sequencer.v1.9.0.0_installer.zip.
   2. Double-click the launcher matching your Mac (or run it in Terminal):
        Apple Silicon:  ./install_macos_apple_silicon.command
        Intel:          ./install_macos_intel.command

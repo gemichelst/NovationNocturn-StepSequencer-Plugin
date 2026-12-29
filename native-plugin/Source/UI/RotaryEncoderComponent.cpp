@@ -176,11 +176,11 @@ void RotaryEncoderComponent::mouseUp(const juce::MouseEvent&)
 
 void RotaryEncoderComponent::mouseDoubleClick(const juce::MouseEvent&)
 {
-    if (value_ != 0)
+    if (value_ != defaultValue_)
     {
-        const int delta = -value_;
-        value_ = 0;
-        if (onChange) onChange(0, delta);
+        const int delta = defaultValue_ - value_;
+        value_ = defaultValue_;
+        if (onChange) onChange(defaultValue_, delta);
         repaint();
     }
 }

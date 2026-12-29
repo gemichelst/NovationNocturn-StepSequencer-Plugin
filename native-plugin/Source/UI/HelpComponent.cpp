@@ -51,16 +51,17 @@ void HelpComponent::rebuildHotspots()
         const float kx = cx + 42.0f + knobSpacing * (static_cast<float>(i) + 0.5f);
         const float r = 34.0f;
         const auto& trk = tracks[static_cast<size_t>(i)];
+        const juce::String displayName = trk.customSampleName.isNotEmpty() ? trk.customSampleName : trk.name;
         Hotspot h;
         h.kind = HotspotKind::Knob;
         h.index = i;
         h.bounds = { kx - r, knobRowY - r, r * 2.0f, r * 2.0f + 18.0f };
-        h.title = "K" + juce::String(i + 1) + " Rotary Encoder (" + trk.name + ")";
+        h.title = "K" + juce::String(i + 1) + " Rotary Encoder (" + displayName + ")";
         h.midiInfo = "Ch " + juce::String(ch) + " (" + chHex + ")  ·  Turn: CC " + juce::String(protocol::kKnobInBase + i)
                    + "  ·  LED Ring: CC " + juce::String(protocol::kKnobOutBase + i)
                    + "  ·  Touch: CC " + juce::String(protocol::kKnobTouchBase + i);
         h.normalUse = "Adjusts the currently selected Speed Dial parameter (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, or DLY) for lane K"
-                    + juce::String(i + 1) + " (" + trk.name + "). Touching the cap selects lane K" + juce::String(i + 1) + " and auditions the sound when stopped.";
+                    + juce::String(i + 1) + " (" + displayName + "). Touching the cap selects lane K" + juce::String(i + 1) + " and auditions the sound when stopped.";
         h.shiftUse = "Same lane parameter control while holding SHIFT. LED collar updates immediately to mirror the lane value.";
         h.tip = "Turn slowly for fine tweaks. Click WAV on a lane card in Sequencer to load your own sample onto K" + juce::String(i + 1) + ".";
         hotspots_.push_back(std::move(h));
@@ -232,7 +233,7 @@ void HelpComponent::paint(juce::Graphics& g)
     g.setColour(theme::kZinc200);
     g.setFont(theme::uiFont(11.5f));
     g.drawFittedText(
-        "In Ableton Live, Logic Pro, Cubase, FL Studio, or Reaper, make sure the Novation Nocturn / autocrap MIDI Input and Output ports are DISABLED in your DAW preferences. "
+        "In Ableton Live, Logic Pro, Bitwig Studio, Maschine, Studio One, Cubase, FL Studio, or Reaper, make sure the Novation Nocturn / autocrap MIDI Input and Output ports are DISABLED in your DAW preferences. "
         "This plugin connects directly to the Nocturn hardware port for bidirectional LED feedback and knob sync — leaving it enabled in your DAW locks the MIDI port and causes a controller error.",
         52, 34, static_cast<int>(w - 72), 48, juce::Justification::topLeft, 3);
 

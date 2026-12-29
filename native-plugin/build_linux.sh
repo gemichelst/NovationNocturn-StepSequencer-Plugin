@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 BUILD_DIR="build-linux"
 BUILD_TYPE="${BUILD_TYPE:-Release}"
 
-echo "=== Building NOCTURN.sequencer v1.8.0.0 (VST3 + Standalone) ==="
+echo "=== Building NOCTURN.sequencer v1.9.0.0 (VST3 + Standalone) ==="
 echo "Prerequisites (Ubuntu/Debian):"
 echo "  sudo apt install build-essential cmake pkg-config libasound2-dev libfreetype6-dev libx11-dev libxinerama-dev libxrandr-dev libxcursor-dev libwebkit2gtk-4.1-dev libusb-1.0-0-dev"
 

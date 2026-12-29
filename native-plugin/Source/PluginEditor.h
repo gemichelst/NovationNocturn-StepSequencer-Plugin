@@ -10,6 +10,7 @@
 #include "UI/ConfigEditorComponent.h"
 #include "UI/LaunchDaemonComponent.h"
 #include "UI/HelpComponent.h"
+#include "UI/AboutModalComponent.h"
 
 namespace nocturn
 {
@@ -62,6 +63,7 @@ private:
     ConfigEditorComponent     configComp_;
     LaunchDaemonComponent     daemonComp_;
     HelpComponent             helpComp_;
+    AboutModalComponent       aboutModal_;
     juce::TooltipWindow       tooltipWindow_ { this, 300 };
 
     int lastTickCounter_ = 0;

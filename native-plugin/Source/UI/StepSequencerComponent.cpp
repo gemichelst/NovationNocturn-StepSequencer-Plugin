@@ -530,6 +530,7 @@ void StepSequencerComponent::refresh(bool forceLayout)
 
         auto& k = *trackKnobs_[static_cast<size_t>(i)];
         k.setAccent(isSel ? RotaryEncoderComponent::Accent::Amber : RotaryEncoderComponent::Accent::Cyan);
+        k.setDefaultValue(attr.key == KnobAttribute::Pitch ? 64 : 0);
         k.setValue(mv);
         k.setTouched(isSel);
         k.setLabels(attr.shortLabel, attr.formatValue(mv) + " · " + juce::String(t.lengthInt()) + "st");

@@ -12,7 +12,7 @@ if(CMAKE_HOST_APPLE AND NOT CMAKE_TOOLCHAIN_FILE)
     endif()
 endif()
 
-project(NovationNocturnAutocrap VERSION 1.8.0.0 LANGUAGES C CXX)
+project(NovationNocturnAutocrap VERSION 1.9.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -108,6 +108,8 @@ target_sources(NovationNocturnAutocrap PRIVATE
     Source/Drivers/NocturnMappingEngine.cpp
     Source/Drivers/NocturnDriverBridge.h
     Source/Drivers/NocturnDriverBridge.cpp
+    Source/Drivers/MacInstallerBuilder.h
+    Source/Drivers/MacInstallerBuilder.cpp
 
     Source/Sequencer/SequencerTypes.h
     Source/Sequencer/PatternPresets.h
@@ -134,6 +136,8 @@ target_sources(NovationNocturnAutocrap PRIVATE
     Source/UI/LaunchDaemonComponent.cpp
     Source/UI/HelpComponent.h
     Source/UI/HelpComponent.cpp
+    Source/UI/AboutModalComponent.h
+    Source/UI/AboutModalComponent.cpp
 )
 
 target_include_directories(NovationNocturnAutocrap PRIVATE Source)
@@ -143,7 +147,7 @@ target_compile_definitions(NovationNocturnAutocrap PUBLIC
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
-    NOCTURN_APP_VERSION="1.8.0.0"
+    NOCTURN_APP_VERSION="1.9.0.0"
     NOCTURN_HAS_LIBUSB=${NOCTURN_HAS_LIBUSB}
 )
 

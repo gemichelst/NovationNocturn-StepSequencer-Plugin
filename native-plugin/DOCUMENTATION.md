@@ -1,6 +1,6 @@
 # NOCTURN.sequencer — Full Technical & User Documentation
 
-**Version:** `v1.8.0.0`  
+**Version:** `v1.9.0.0`  
 **Targets:** Web Application (`React 18 + TypeScript + Vite`) · Native Plugin (`VST3` / `AU` / `Standalone`, C++20 + JUCE 8.0.4)  
 **Hardware:** Novation Nocturn USB MIDI Controller (`VID 0x1235` / `PID 0x000A`, via `autocrap`)
 
@@ -37,7 +37,7 @@ NOCTURN.sequencer exists in two synchronized implementations sharing identical v
 | Property | Value |
 | --- | --- |
 | Product Name | `NOCTURN.sequencer` |
-| Version | `1.8.0.0` |
+| Version | `1.9.0.0` |
 | Company / Author | `NOCTURN.sequencer` |
 | Bundle ID | `com.doerd.novationnocturn.plugin` |
 | Manufacturer Code | `NvNa` |
@@ -54,11 +54,11 @@ NOCTURN.sequencer exists in two synchronized implementations sharing identical v
 /
 ├── README.md                       # Quick start, build/install, MIDI map overview
 ├── DOCUMENTATION.md                # Full technical & user manual (this file)
-├── CHANGELOG.md                    # Complete version history (1.0.0.0 → 1.8.0.0)
-├── package.json                    # Web app manifest (semver 1.8.0)
+├── CHANGELOG.md                    # Complete version history (1.0.0.0 → 1.9.0.0)
+├── package.json                    # Web app manifest (semver 1.9.0)
 ├── index.html                      # HTML entry (title: NOCTURN.sequencer)
 ├── src/
-│   ├── App.tsx                     # Top bar, About modal, 5 tabs, WebMIDI bridge, state (v1.8.0.0)
+│   ├── App.tsx                     # Top bar, About modal, 5 tabs, WebMIDI bridge, state (v1.9.0.0)
 │   ├── audio/drumEngine.ts         # Web Audio TR synth, Sample Pitch & FX bus
 │   ├── components/                 # StepSequencer, NocturnHardware, ConfigEditor, LaunchDaemon, HelpTab, AboutModal, SignalMonitor, RotaryEncoder
 │   ├── data/                       # presets.ts (incl. MACOS_DOWNLOAD_URLS), sequencerPresets.ts
@@ -75,11 +75,11 @@ NOCTURN.sequencer exists in two synchronized implementations sharing identical v
     ├── CHANGELOG.md                # Synced changelog (bundled in ZIP)
     └── Source/
         ├── PluginProcessor.{h,cpp} # APVTS, host sync, FIFOs, MIDI routing, state JSON
-        ├── PluginEditor.{h,cpp}    # Top bar (NOCTURN.sequencer v1.8.0.0), 5 tabs, footer
-        ├── Drivers/                # NocturnProtocol.h, NocturnMappingEngine, NocturnDriverBridge
+        ├── PluginEditor.{h,cpp}    # Top bar (NOCTURN.sequencer v1.9.0.0), About overlay, 5 tabs, footer
+        ├── Drivers/                # NocturnProtocol.h, NocturnMappingEngine, NocturnDriverBridge, MacInstallerBuilder
         ├── Sequencer/              # SequencerTypes.h, PatternPresets.h, SequencerEngine
         ├── DSP/                    # DrumEngine (8 TR voices, custom samples, pitch, FX)
-        └── UI/                     # Theme, LookAndFeel, RotaryEncoder, StepSequencer, Hardware, Monitor, Config, Daemon, Help
+        └── UI/                     # Theme, LookAndFeel, RotaryEncoder, StepSequencer, Hardware, Monitor, Config, Daemon, Help, AboutModal
 ```
 
 ---
@@ -281,9 +281,9 @@ The **Daemon** tab displays **locked (read-only)** default macOS paths matching 
 | `StandardOutPath` | `~/NOCTURN.sequencer/NOCTURN.sequencer.log` |
 | `StandardErrorPath` | `~/NOCTURN.sequencer/NOCTURN.sequencer-error.log` |
 
-- **Unified LaunchDaemon Bundle (`NOCTURNsequencer-LaunchDaemon_v1.8.0.0.zip`)**: Replaces the old separate `.plist` and script downloads with one ZIP archive containing the exact folder structure (`NOCTURN.sequencer/bin/NOCTURN.sequencer`, `config/nocturn-*.json`, log files, `LaunchDaemons/com.doerd.nocturnsequencer.plist`, and `README-DAEMON.txt`), preserving Unix `+x` executable permissions when built in the browser.
-- **macOS Installer Archive (`NOVATION.sequencer.v1.8.0.0_installer.zip`)**: Ships separate launchers for **Apple Silicon** (`install_macos_apple_silicon.command`) and **Intel** (`install_macos_intel.command`) backed by `scripts/install_core.sh`. It lets users override VST3/AU paths, installs the wrapper/configs/logs, resolves `__HOME__` and `__USER__` placeholders into absolute paths (because `launchd` does not expand `~`), downloads and extracts the 3 built archives from `https://tools.doerd.de/NOCTURNsequencer/`, clears `com.apple.quarantine`, refreshes `AudioComponentRegistrar`, checks for `autocrap`, and offers to load the LaunchAgent.
-- **Release Packaging (`./dist-macos/`)**: Running `native-plugin/build_macos.sh` builds Universal AU + VST3 + Standalone bundles and packages them via `ditto -c -k --sequesterRsrc --keepParent` into `NOCTURNsequencer-STANDALONE_mac.zip`, `NOCTURNsequencer-VST3.zip`, `NOCTURNsequencer-AU.zip`, and `NOVATION.sequencer.v1.8.0.0_installer.zip`, printing SHA-256 checksums.
+- **Unified LaunchDaemon Bundle (`NOCTURNsequencer-LaunchDaemon_v1.9.0.0.zip`)**: Replaces the old separate `.plist` and script downloads with one ZIP archive containing the exact folder structure (`NOCTURN.sequencer/bin/NOCTURN.sequencer`, `config/nocturn-*.json`, log files, `LaunchDaemons/com.doerd.nocturnsequencer.plist`, and `README-DAEMON.txt`), preserving Unix `+x` executable permissions when built in the browser. Available in both the web app and native plugins via `MacInstallerBuilder`.
+- **macOS Installer Archive (`NOVATION.sequencer.v1.9.0.0_installer.zip`)**: Ships separate launchers for **Apple Silicon** (`install_macos_apple_silicon.command`) and **Intel** (`install_macos_intel.command`) backed by `scripts/install_core.sh`. It lets users override VST3/AU paths, installs the wrapper/configs/logs, resolves `__HOME__` and `__USER__` placeholders into absolute paths (because `launchd` does not expand `~`), downloads and extracts the 3 built archives from `https://tools.doerd.de/NOCTURNsequencer/`, clears `com.apple.quarantine`, refreshes `AudioComponentRegistrar`, checks for `autocrap`, and offers to load the LaunchAgent. Downloadable from both the web app and native plugins via `MacInstallerBuilder`.
+- **Release Packaging (`./dist-macos/`)**: Running `native-plugin/build_macos.sh` builds Universal AU + VST3 + Standalone bundles and packages them via `ditto -c -k --sequesterRsrc --keepParent` into `NOCTURNsequencer-STANDALONE_mac.zip`, `NOCTURNsequencer-VST3.zip`, `NOCTURNsequencer-AU.zip`, and `NOVATION.sequencer.v1.9.0.0_installer.zip`, printing SHA-256 checksums.
 - **Wrapper Script Safety**: Sets `ThrottleInterval = 10` in the plist, searches standard macOS paths (`$binDir/autocrap/`, `/opt/homebrew/bin`, `/usr/local/bin`, `PATH`), logs descriptive errors instead of crash-looping if `autocrap` is missing, and rotates `NOCTURN.sequencer-20*.log` when `>= 10` log files exist.
 
 ---
@@ -317,7 +317,7 @@ See [`README.md`](./README.md) for step-by-step **macOS**, **Windows**, and **Li
 
 ## 15. Versioning Policy
 
-NOCTURN.sequencer uses `MAJOR.MINOR.PATCH.BUILD` (currently **`1.8.0.0`**):
+NOCTURN.sequencer uses `MAJOR.MINOR.PATCH.BUILD` (currently **`1.9.0.0`**):
 - **`MAJOR`**: Breaking protocol, state schema, or architecture changes.
 - **`MINOR`**: Feature releases (macOS Installer & release archives, Sample Pitch, DAW profiles, polymetric 64-step mode, native plugin).
 - **`PATCH`**: Bug fixes, DSP/clock accuracy improvements, build/platform fixes.
