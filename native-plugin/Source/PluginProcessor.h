@@ -32,7 +32,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Novation Nocturn Autocrap"; }
+    const juce::String getName() const override { return "NOCTURN.sequencer"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
@@ -102,12 +102,14 @@ public:
 
     // Config & Mappings tab
     PresetKey getPresetKey() const noexcept { return presetKey_; }
+    DawProfile getDawProfile() const noexcept { return dawProfile_; }
     const juce::var& getConfigVar() const noexcept { return configVar_; }
     const juce::String& getConfigJson() const noexcept { return configJson_; }
     const juce::String& getConfigError() const noexcept { return configError_; }
     const std::vector<ExpandedControl>& getExpandedControls() const noexcept { return expandedControls_; }
     bool isMidiMode() const;
     void selectConfigPreset(PresetKey key);
+    void selectDawProfile(DawProfile profile);
     void updateConfigJson(const juce::String& rawJson);
 
     // Daemon tab
@@ -189,6 +191,7 @@ private:
 
     // Config & Mapping state
     PresetKey                    presetKey_ = PresetKey::NocturnMidi;
+    DawProfile                   dawProfile_ = DawProfile::Default;
     juce::var                    configVar_;
     juce::String                 configJson_;
     juce::String                 configError_;

@@ -218,6 +218,7 @@ void DrumEngine::clearCustomSample(int trackIndex)
 void DrumEngine::trigger(const SampleTrack& track, int sampleOffset, int stepVelocity)
 {
     const int vol     = track.params.get(KnobAttribute::Volume);
+    const int pitch   = track.params.get(KnobAttribute::Pitch);
     const int attack  = track.params.get(KnobAttribute::Attack);
     const int decay   = track.params.get(KnobAttribute::Decay);
     const int sustain = track.params.get(KnobAttribute::Sustain);
@@ -257,6 +258,7 @@ void DrumEngine::trigger(const SampleTrack& track, int sampleOffset, int stepVel
     v.volGain = volGain;
     v.reverbSend = (static_cast<float>(reverb) / 127.0f) * 0.85f;
     v.delaySend = (static_cast<float>(delay) / 127.0f) * 0.75f;
+    v.pitchRatio = midiToPitchRatio(pitch);
 
     v.phase1 = v.phase2 = v.phase3 = 0.0;
     v.noisePos = 0;
@@ -268,24 +270,26 @@ void DrumEngine::trigger(const SampleTrack& track, int sampleOffset, int stepVel
     v.auxHp.reset();
     v.auxBp.reset();
 
+    const double pr = v.pitchRatio;
+    const double maxFreq = sampleRate_ * 0.45;
     switch (v.kind)
     {
         case SynthVoiceKind::Snare:
-            v.auxHp.setHighpass(sampleRate_, 950.0, 0.707);
+            v.auxHp.setHighpass(sampleRate_, std::min(maxFreq, 950.0 * pr), 0.707);
             break;
         case SynthVoiceKind::ClosedHat:
-            v.auxHp.setHighpass(sampleRate_, 7200.0, 0.707);
-            v.auxBp.setBandpass(sampleRate_, 9800.0, 0.8);
+            v.auxHp.setHighpass(sampleRate_, std::min(maxFreq, 7200.0 * pr), 0.707);
+            v.auxBp.setBandpass(sampleRate_, std::min(maxFreq, 9800.0 * pr), 0.8);
             break;
         case SynthVoiceKind::OpenHat:
-            v.auxHp.setHighpass(sampleRate_, 5600.0, 0.707);
-            v.auxBp.setBandpass(sampleRate_, 9800.0, 0.8);
+            v.auxHp.setHighpass(sampleRate_, std::min(maxFreq, 5600.0 * pr), 0.707);
+            v.auxBp.setBandpass(sampleRate_, std::min(maxFreq, 9800.0 * pr), 0.8);
             break;
         case SynthVoiceKind::Clap:
-            v.auxBp.setBandpass(sampleRate_, 1350.0, 1.1);
+            v.auxBp.setBandpass(sampleRate_, std::min(maxFreq, 1350.0 * pr), 1.1);
             break;
         case SynthVoiceKind::Rim:
-            v.auxBp.setBandpass(sampleRate_, 1600.0, 2.6);
+            v.auxBp.setBandpass(sampleRate_, std::min(maxFreq, 1600.0 * pr), 2.6);
             break;
         case SynthVoiceKind::Kick:
         case SynthVoiceKind::LowTom:
@@ -302,12 +306,13 @@ void DrumEngine::trigger(const SampleTrack& track, int sampleOffset, int stepVel
 
     v.customSample = custom;
     v.sampleCursor = 0.0;
-    v.sampleStep = custom ? (custom->sampleRate / sampleRate_) : 1.0;
+    v.sampleStep = custom ? ((custom->sampleRate / sampleRate_) * pr) : 1.0;
 
     double totalSec = v.atkSec + v.decSec + v.relSec + 0.05;
     if (custom)
     {
-        const double customDur = static_cast<double>(custom->buffer.getNumSamples()) / std::max(1.0, custom->sampleRate);
+        const double customDur = (static_cast<double>(custom->buffer.getNumSamples()) / std::max(1.0, custom->sampleRate))
+                                 / std::max(0.25, pr);
         totalSec = std::max(totalSec, customDur + 0.05);
     }
     v.totalSamples = static_cast<int>(totalSec * sampleRate_);
@@ -378,6 +383,7 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
             else
             {
                 const float n = noiseLen > 0 ? noiseBuffer_[static_cast<size_t>(v.noisePos++) % noiseLen] : 0.0f;
+                const double pr = v.pitchRatio;
 
                 switch (v.kind)
                 {
@@ -385,7 +391,7 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
                     {
                         const double pitchSpan = std::min(0.16, v.decSec * 0.6 + 0.04);
                         const double pRatio = std::min(1.0, t / pitchSpan);
-                        const double freq = 160.0 * std::pow(42.0 / 160.0, pRatio);
+                        const double freq = (160.0 * std::pow(42.0 / 160.0, pRatio)) * pr;
                         v.phase1 += freq * invSr;
                         const float sub = static_cast<float>(std::sin(kTwoPi * v.phase1)) * 1.1f;
 
@@ -393,7 +399,7 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
                         float click = 0.0f;
                         if (t < 0.025)
                         {
-                            const double cFreq = 420.0 * std::pow(90.0 / 420.0, std::min(1.0, t / 0.018));
+                            const double cFreq = (420.0 * std::pow(90.0 / 420.0, std::min(1.0, t / 0.018))) * pr;
                             v.phase2 += cFreq * invSr;
                             const double tri = 2.0 * std::abs(2.0 * (v.phase2 - std::floor(v.phase2 + 0.5))) - 1.0;
                             click = static_cast<float>(tri) * 0.35f * static_cast<float>(std::pow(0.001, t / 0.025));
@@ -407,7 +413,7 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
                         float body = 0.0f;
                         if (t < std::min(0.25, static_cast<double>(v.totalSamples) * invSr))
                         {
-                            const double bFreq = 210.0 * std::pow(125.0 / 210.0, std::min(1.0, t / 0.09));
+                            const double bFreq = (210.0 * std::pow(125.0 / 210.0, std::min(1.0, t / 0.09))) * pr;
                             v.phase1 += bFreq * invSr;
                             const double tri = 2.0 * std::abs(2.0 * (v.phase1 - std::floor(v.phase1 + 0.5))) - 1.0;
                             body = static_cast<float>(tri) * 0.55f * static_cast<float>(std::pow(0.001, t / 0.25));
@@ -442,7 +448,7 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
                     }
                     case SynthVoiceKind::LowTom:
                     {
-                        const double freq = 150.0 * std::pow(76.0 / 150.0, std::min(1.0, t / 0.22));
+                        const double freq = (150.0 * std::pow(76.0 / 150.0, std::min(1.0, t / 0.22))) * pr;
                         v.phase1 += freq * invSr;
                         sampleL = static_cast<float>(std::sin(kTwoPi * v.phase1));
                         break;
@@ -451,7 +457,7 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
                     {
                         if (t < 0.12)
                         {
-                            v.phase1 += 480.0 * invSr;
+                            v.phase1 += (480.0 * pr) * invSr;
                             const float sq = (v.phase1 - std::floor(v.phase1)) < 0.5 ? 1.0f : -1.0f;
                             sampleL = v.auxBp.process(sq) * 1.6f;
                         }
@@ -459,9 +465,9 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
                     }
                     case SynthVoiceKind::FmPerc:
                     {
-                        const double cFreq = 340.0 * std::pow(220.0 / 340.0, std::min(1.0, t / 0.14));
-                        const double modAmt = 280.0 * std::pow(10.0 / 280.0, std::min(1.0, t / 0.16));
-                        v.phase2 += 610.0 * invSr;
+                        const double cFreq = (340.0 * std::pow(220.0 / 340.0, std::min(1.0, t / 0.14))) * pr;
+                        const double modAmt = (280.0 * std::pow(10.0 / 280.0, std::min(1.0, t / 0.16))) * pr;
+                        v.phase2 += (610.0 * pr) * invSr;
                         const double modVal = std::sin(kTwoPi * v.phase2) * modAmt;
                         v.phase1 += (cFreq + modVal) * invSr;
                         sampleL = static_cast<float>(std::sin(kTwoPi * v.phase1));

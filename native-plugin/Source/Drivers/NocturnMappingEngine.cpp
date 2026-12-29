@@ -317,6 +317,234 @@ juce::String NocturnMappingEngine::getPresetJson(PresetKey key)
     return {};
 }
 
+const std::array<NocturnMappingEngine::DawProfileMeta, 2>& NocturnMappingEngine::getDawProfiles()
+{
+    static const std::array<DawProfileMeta, 2> kProfiles {{
+        {
+            DawProfile::Maschine,
+            "MASCHINE",
+            "nocturn-maschine.json",
+            1,
+            "Ch 1 (0xB0)  ·  Knobs CC 14-21  ·  Pads Note 36-51 (C1-D#2)  ·  Dial CC 1  ·  Xfader CC 7",
+            "Configured for NI Maschine MIDI Mode & Macro Learn: Ch 1 macros (CC 14-21), touch (CC 22-29), 16 group pads (Notes 36-51), Speed Dial CC 1, Push CC 64, Xfader CC 7."
+        },
+        {
+            DawProfile::Bitwig,
+            "BITWIG",
+            "nocturn-bitwig.json",
+            1,
+            "Ch 1 Remote CC 20-27  ·  Ch 10 Pads Note 36-51 (C1-D#2)  ·  Dial CC 74  ·  Xfader CC 11",
+            "Configured for Bitwig Studio Remote Controls & Drum Machine: Ch 1 Remote knobs (CC 20-27), touch (CC 102-109), Ch 10 drum pads (Notes 36-51), Speed Dial CC 74, Push CC 81, Xfader CC 11."
+        }
+    }};
+    return kProfiles;
+}
+
+NocturnMappingEngine::DawProfileMeta NocturnMappingEngine::getDawProfileMeta(DawProfile profile)
+{
+    if (profile == DawProfile::Bitwig)
+        return getDawProfiles()[1];
+    return getDawProfiles()[0];
+}
+
+juce::String NocturnMappingEngine::getDawProfileJson(DawProfile profile)
+{
+    switch (profile)
+    {
+        case DawProfile::Maschine:
+            return R"json({
+  "vendor_id": 4661,
+  "product_id": 10,
+  "in_endpoint": 1,
+  "out_endpoint": 2,
+  "daw_profile": "MASCHINE",
+  "interface": {
+    "Midi": {
+      "client_name": "autocrap-maschine",
+      "out_port": { "Virtual": "autocrap-maschine" },
+      "in_port": { "Virtual": "autocrap-maschine" }
+    }
+  },
+  "mappings": [
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knob{i}",
+          "ctrl_in_num": 64,
+          "ctrl_out_num": 64,
+          "ctrl_kind": { "Relative": { "mode": "Accumulate" } },
+          "midi": { "channel": 0, "kind": "Cc", "num": 14 }
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knob{i}Touch",
+          "ctrl_in_num": 95,
+          "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+          "midi": { "channel": 0, "kind": "Cc", "num": 22 }
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 16,
+        "mapping": {
+          "name": "button{i}",
+          "ctrl_in_num": 112,
+          "ctrl_out_num": 112,
+          "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+          "midi": { "channel": 0, "kind": "Note", "num": 36 }
+        }
+      }
+    },
+    {
+      "Single": {
+        "name": "xfader",
+        "ctrl_in_sequence": [72, 73],
+        "ctrl_kind": "EightBit",
+        "midi": { "channel": 0, "kind": "Cc", "num": 7 }
+      }
+    },
+    {
+      "Single": {
+        "name": "xfaderTouch",
+        "ctrl_in_num": 83,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi": { "channel": 0, "kind": "Cc", "num": 83 }
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDial",
+        "ctrl_in_num": 74,
+        "ctrl_out_num": 80,
+        "ctrl_kind": { "Relative": { "mode": "Accumulate" } },
+        "midi": { "channel": 0, "kind": "Cc", "num": 1 }
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDialTouch",
+        "ctrl_in_num": 82,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi": { "channel": 0, "kind": "Cc", "num": 82 }
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDialButton",
+        "ctrl_in_num": 81,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi": { "channel": 0, "kind": "Cc", "num": 64 }
+      }
+    }
+  ]
+})json";
+
+        case DawProfile::Bitwig:
+            return R"json({
+  "vendor_id": 4661,
+  "product_id": 10,
+  "in_endpoint": 1,
+  "out_endpoint": 2,
+  "daw_profile": "BITWIG",
+  "interface": {
+    "Midi": {
+      "client_name": "autocrap-bitwig",
+      "out_port": { "Virtual": "autocrap-bitwig" },
+      "in_port": { "Virtual": "autocrap-bitwig" }
+    }
+  },
+  "mappings": [
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knob{i}",
+          "ctrl_in_num": 64,
+          "ctrl_out_num": 64,
+          "ctrl_kind": { "Relative": { "mode": "Accumulate" } },
+          "midi": { "channel": 0, "kind": "Cc", "num": 20 }
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knob{i}Touch",
+          "ctrl_in_num": 95,
+          "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+          "midi": { "channel": 0, "kind": "Cc", "num": 102 }
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 16,
+        "mapping": {
+          "name": "button{i}",
+          "ctrl_in_num": 112,
+          "ctrl_out_num": 112,
+          "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+          "midi": { "channel": 9, "kind": "Note", "num": 36 }
+        }
+      }
+    },
+    {
+      "Single": {
+        "name": "xfader",
+        "ctrl_in_sequence": [72, 73],
+        "ctrl_kind": "EightBit",
+        "midi": { "channel": 0, "kind": "Cc", "num": 11 }
+      }
+    },
+    {
+      "Single": {
+        "name": "xfaderTouch",
+        "ctrl_in_num": 83,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi": { "channel": 0, "kind": "Cc", "num": 83 }
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDial",
+        "ctrl_in_num": 74,
+        "ctrl_out_num": 80,
+        "ctrl_kind": { "Relative": { "mode": "Accumulate" } },
+        "midi": { "channel": 0, "kind": "Cc", "num": 74 }
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDialTouch",
+        "ctrl_in_num": 82,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi": { "channel": 0, "kind": "Cc", "num": 82 }
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDialButton",
+        "ctrl_in_num": 81,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi": { "channel": 0, "kind": "Cc", "num": 81 }
+      }
+    }
+  ]
+})json";
+
+        case DawProfile::Default:
+            return getPresetJson(PresetKey::NocturnMidi);
+    }
+    return {};
+}
+
 static void describeCtrlKind(const juce::var& kind, juce::String& outLogic, juce::String& outMode)
 {
     if (kind.isString() && kind.toString() == "EightBit")

@@ -1,82 +1,223 @@
-# Novation Nocturn Autocrap — Step Sequencer & MIDI Workbench
+# NOCTURN.sequencer
 
-**Current Version:** `1.5.0`
+**Version:** `v1.6.0.0`  
+**Platforms:** Web App (`React + TypeScript + Vite`) · Native Plugin (`VST3` / `Audio Unit (AU)` / `Standalone` via C++20 & JUCE 8.0.4)
 
-Turn the classic **Novation Nocturn** USB MIDI controller (via the `autocrap` driver bridge) into a **16 / 32 / 64-step polymetric drum machine & sample sequencer**, alongside a virtual hardware debugger, JSON mapping editor, and macOS LaunchDaemon generator.
+**NOCTURN.sequencer** turns the classic **Novation Nocturn** USB MIDI controller (via the `autocrap` driver bridge) into a **16 / 32 / 64-step polymetric drum machine & sample sequencer**, complete with a virtual hardware controller, live MIDI/OSC signal monitor, JSON mapping editor, one-click **MASCHINE** & **BITWIG** DAW profiles, macOS LaunchDaemon generator, and interactive hardware help guide.
 
-## Features (v1.5.0)
+- **Full Technical & User Manual:** [`DOCUMENTATION.md`](./DOCUMENTATION.md)
+- **Version History:** [`CHANGELOG.md`](./CHANGELOG.md)
+- **Native Plugin Source & Build Scripts:** [`native-plugin/`](./native-plugin/)
 
-### Smooth Pulse Animations & Glowing Hardware/Software LEDs
-- **GPU-Accelerated Pulse & Optical Glow**: Currently playing active steps trigger BPM-synced scale pulses, expanding halo rings, bright diffuser LED bars, glowing velocity bar caps, and high-contrast glowing playhead cells across both **Page** and **Full 32/64-Step** matrix views (with full `prefers-reduced-motion` support and zero audio stutter).
-- **Per-Lane Hit Flash (`K1`–`K8`)**: Sample encoder cards flash crisply on every unmuted step hit so you can see the whole kit groove in real time, and the transport step counter pulses on quarter-note beats with an amber downbeat highlight.
-- **16-LED Nocturn Hardware Mirror Strip**: Live indicator row directly above the 16 step pads mirroring the exact LED state sent over MIDI (`CC 112–127`, including `SHIFT` overlay, comet trail, and expanding active-step ripples).
-- **`Smooth Trail (Comet)` Running Light Mode**: New default hardware chase mode that smoothly overlaps adjacent physical Nocturn LEDs as the playhead sweeps, with overlap-safe per-button restore timers so no LEDs ever stick or flicker.
-- **Physical Speed Dial Beat Ring Pulse (`CC 80`)**: Optional lightweight 2-CC pulse per quarter note on the Nocturn's Speed Dial LED collar (with strong downbeat accent), automatically restoring the active attribute ring position.
+---
 
-### 16 / 32 / 64 Steps & Speed Dial `SHIFT` Mode
-- **Per-Lane 16, 32, or 64 Steps (Polymetric!)**: Each of the 8 sample lanes (`K1`–`K8`) stores up to 64 steps and plays at its own independent length (`16`, `32`, or `64`), so you can pair a 16-step kick against a 32-step snare or 64-step percussion loop. Use **Apply to All** to resize every lane at once.
-- **Smart Pattern Expansion & `Copy → Next`**: Expanding a lane from `16 → 32` or `32 → 64` automatically tiles the existing groove into the empty bars so playback stays seamless (existing notes in upper pages are never overwritten). Use **Copy → Next** to duplicate the visible 16-step page to the next page.
-- **Hardware `SHIFT` via Speed Dial Push (`CC 81`)**:
-  - **Quick tap `CC 81`** (< 260 ms): Play / Stop transport (`Spacebar` shortcut on keyboard).
-  - **Hold `CC 81`** (or click **SHIFT** on screen): enters **SHIFT Mode**, temporarily flipping the Nocturn's 16 LEDs into a hardware menu:
-    - **Rotate Speed Dial (`CC 74`)**: switches the active sample lane between **16**, **32**, and **64** steps (LED ring `CC 80` shows `0 / 64 / 127`).
-    - **`B1`–`B4` (`CC 112–115`)**: jump directly to **Page 1 (`1–16`)**, **Page 2 (`17–32`)**, **Page 3 (`33–48`)**, or **Page 4 (`49–64`)**.
-    - **`B8` (`CC 119`)**: toggle **Follow Playhead** on/off.
-    - **`B14` / `B15` / `B16` (`CC 125–127`)**: direct one-press length select (**16 / 32 / 64** steps).
-- **Auto-Follow Playhead on Real Nocturn LEDs**: With **Follow: On** (default), as playback crosses steps `16`, `32`, and `48`, both the on-screen buttons and the 16 physical Nocturn button LEDs automatically clear and load the next page while keeping the running light sweeping.
-- **8-Lane Overview Matrix**: Toggle between the active **16-step Page** and the **Full 32/64-Step** view.
+## Versioning Policy
 
-### Core Sequencer & Hardware Bridge
-- **Fixed Hardware MIDI OUT & Auto-Channel Matching**: Defaults to **Channel 14 (`0xBD`)** to match Rust `autocrap`'s 0-indexed `"channel": 13`, auto-locks onto incoming Nocturn MIDI channel/port, and runs paced **clear-all (`0`) → light-active** LED sync (`USB Pace` `0–8 ms`, `LED ON Val` `127`/`1`).
-- **Zero-Stutter Web Audio Lookahead Engine**: Schedules hits directly on `audioContext.currentTime` (`25 ms` lookahead loop), with lightweight SVG encoders, memoized UI components, and throttled Signal Monitor logging.
-- **Auto-Select Sample Lane on Knob Turn (`K1`–`K8`)**: Turning any encoder (`K1`–`K8`) automatically switches to that sample lane and reloads its visible 16-step page onto the Nocturn LEDs.
-- **Per-Step Velocity (`12–127`)**, **8 Loadable Sample Lanes** (built-in synth kit + custom `WAV`/`MP3`/`OGG`), **Speed Dial 8-Attribute Control** (*Volume, ADSR Attack, ADSR Decay, ADSR Sustain, ADSR Release, Filter Cutoff, FX Reverb, FX Delay*), and **Saved Patterns** (`localStorage` + JSON Export/Import, backward-compatible with v1.2/v1.3 patterns).
+NOCTURN.sequencer uses a 4-part version displayed directly in the top bar next to the title (`NOCTURN.sequencer v1.6.0.0`):
 
-### Autocrap MIDI / OSC Workbench
-- **Virtual Controller & Signal Monitor**: Inspect raw USB interrupt packets, MIDI CC hex bytes, and OSC addresses.
-- **Config & Mappings Editor**: Original repository configs (`nocturn-midi.json`, `nocturn-osc.json`, `nocturn-osc-raw.json`), expanded mapping table, startup trace, and JSON download.
-- **macOS LaunchDaemon Generator**: Customize and download `com.doerd.novationnocturn.plist` and the `novationNocturn` wrapper script, plus simulate the 10-file log rotation rule.
+```
+MAJOR . MINOR . PATCH . BUILD
+  1   .   6   .   0   .   0
+```
 
-## Hardware MIDI Map (`nocturn-midi.json`)
+| Segment | Meaning |
+| --- | --- |
+| **MAJOR** | Breaking protocol, state format, or major architectural overhaul |
+| **MINOR** | New features (e.g., Sample Pitch, DAW profiles, 64-step polymetry, JUCE plugin) |
+| **PATCH** | Bug fixes, DSP/timing fixes, macOS/Windows/Linux build fixes |
+| **BUILD** | Incremental hotfix, packaging, or documentation revision |
 
-| Control | Direction | CC / Sequence | Normal Function | `SHIFT` (Hold `CC 81`) |
+> Note: `package.json` uses the 3-part npm-compatible semver (`1.6.0`), while the UI, CMake project (`VERSION 1.6.0.0`), `NOCTURN_APP_VERSION`, exported `.zip`, and changelog use the full 4-part version (`1.6.0.0`).
+
+---
+
+## Highlights (`v1.6.0.0`)
+
+- **Rebranded & Versioned UI**: Top bar displays **`NOCTURN.sequencer v1.6.0.0`** in both the web app and native VST3 / AU / Standalone plugin.
+- **Per-Track Sample Pitch (`PCH`)**: Added **Sample Pitch (`-12` to `+12` semitones, default `0 st`)** on the Speed Dial right before `ATK / Attack`. Works seamlessly across all 8 built-in TR drum synth voices and custom loaded `WAV`/`AIFF`/`MP3`/`OGG`/`FLAC` samples.
+- **DAW Profile Switcher (`MASCHINE` / `BITWIG`)**: Switch profiles in the **Config** tab to automatically configure MIDI channels, knob CCs, touch CCs, pad notes, Speed Dial, push button, and crossfader mappings for **NI Maschine** (`nocturn-maschine.json`) or **Bitwig Studio** (`nocturn-bitwig.json`).
+- **Always-On DAW Host Sync (VST3 / AU)**: Tempo (including live and fractional BPM changes), Play/Stop, loops, and timeline seeks automatically follow your host DAW playhead with drift-free PPQ-locked swung 16ths.
+- **Polymetric 16 / 32 / 64-Step Sequencer**: Independent loop length per lane (`K1`–`K8`), smart bar tiling on expansion, `Copy → Next` page duplication, per-step velocity (`12–127`), **Follow Playhead** auto-paging, and Saved Patterns with **Pattern Name + Project/Track Title**.
+- **Interactive Hardware Help & Tooltips**: Dedicated **Help** tab in the native plugin with an interactive Novation Nocturn outline, hover/click inspector for every knob/button/slider, quick-reference cards, and dark-themed hover tooltips on every control.
+- **Glowing Hardware/Software LEDs**: Live 16-LED hardware mirror strip, BPM-synced pulse animations, `Smooth Trail (Comet)` running light, overlap-safe restore timers, `K1`–`K8` hit flashes, and optional `CC 80` beat ring pulse.
+
+---
+
+## IMPORTANT: Disable Novation Nocturn in Your DAW's MIDI Settings
+
+Before loading **NOCTURN.sequencer** as a VST3 or AU plugin in **Ableton Live, Logic Pro, Cubase, FL Studio, Bitwig Studio, Maschine, Studio One, or Reaper**:
+
+1. Open your DAW's **MIDI / Control Surfaces Preferences**.
+2. **DISABLE both MIDI Input and MIDI Output** for **Novation Nocturn / autocrap** (do **not** enable Track, Sync, or Remote for it).
+3. Load **NOCTURN.sequencer** on a stereo instrument track and click **Connect MIDI** in the plugin top bar (or select the Nocturn port from the dropdown).
+
+> **Why?** The plugin opens a direct bidirectional MIDI connection to the Novation Nocturn for live knob ring feedback, running-light step LEDs, and `SHIFT` overlays. If your DAW also enables the Nocturn in its MIDI preferences, the DAW locks the port and triggers a **controller / port conflict error**.
+
+---
+
+## Quick Start — Web App
+
+### Prerequisites
+- Node.js `18+` and `npm`
+- Optional: Chromium-based browser (Chrome, Edge, Brave, Arc) for WebMIDI direct hardware I/O
+
+### Install & Run
+```bash
+npm install
+npm run dev
+```
+Open `http://localhost:3000`.
+
+### Production Build & Type Check
+```bash
+npm run lint     # tsc --noEmit
+npm run build    # outputs to dist/
+npm run preview  # preview production bundle on port 3000
+```
+
+### Export Native Plugin Source Archive
+Click **`VST3 / AU Source (.zip)`** in the web app footer to download `nocturn-sequencer-v1.6.0.0-vst3-au.zip` containing the complete C++/JUCE 8 project, build scripts, and documentation (`README.md`, `DOCUMENTATION.md`, `CHANGELOG.md`).
+
+---
+
+## Build & Install — Native Plugin (VST3 / AU / Standalone)
+
+The native plugin lives in [`native-plugin/`](./native-plugin/) (or inside the exported `.zip`). CMake automatically downloads **JUCE 8.0.4** via `FetchContent`.
+
+### macOS (Apple Silicon & Intel Universal — AU + VST3 + Standalone)
+
+#### 1. Prerequisites
+- macOS `11.0+` (Big Sur or newer)
+- **Xcode** (recommended) or Xcode Command Line Tools:
+  ```bash
+  xcode-select --install
+  # If full Xcode is installed, ensure it is selected:
+  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+  ```
+- **Homebrew** packages:
+  ```bash
+  brew install cmake pkg-config libusb
+  ```
+  > `libusb` enables optional direct USB Interrupt I/O (`0x1235:0x000A`). Note: if Homebrew's `libusb` is single-arch (`arm64` only) during a universal build, CMake automatically disables direct USB cleanly and uses MIDI/OSC drivers.
+
+#### 2. Build
+```bash
+cd native-plugin
+chmod +x build_macos.sh
+./build_macos.sh
+```
+
+**Updating an existing build folder:** Copy the new source files over your existing `native-plugin/` folder while **keeping `build-macos/`** — `build_macos.sh` automatically reuses the cached `juceaide` binary for much faster rebuilds.
+
+**Build environment overrides (optional):**
+```bash
+# Single-arch native build (also enables single-arch Homebrew libusb):
+NOCTURN_BUILD_UNIVERSAL=OFF ./build_macos.sh
+
+# Target newer macOS SDK (e.g. macOS 15):
+MACOSX_DEPLOYMENT_TARGET=15.0 ./build_macos.sh
+
+# Force a clean rebuild including juceaide:
+CLEAN_BUILD=1 ./build_macos.sh
+```
+
+#### 3. Installed Output Locations
+CMake automatically installs the plugin bundles after compilation (`COPY_PLUGIN_AFTER_BUILD TRUE`):
+- **VST3:** `~/Library/Audio/Plug-Ins/VST3/NOCTURN.sequencer.vst3`
+- **AU:** `~/Library/Audio/Plug-Ins/Components/NOCTURN.sequencer.component`
+- **Standalone:** `build-macos/NovationNocturnAutocrap_artefacts/Release/Standalone/NOCTURN.sequencer.app`
+
+#### 4. Refresh macOS Audio Unit Cache (if Logic Pro doesn't list it)
+```bash
+killall -9 AudioComponentRegistrar
+```
+Then restart Logic Pro and run **Plug-in Manager → Rescan**.
+
+---
+
+### Windows (VST3 + Standalone)
+
+#### 1. Prerequisites
+- **Visual Studio 2022** with *Desktop development with C++*
+- **CMake 3.22+** (included with VS or from cmake.org)
+- Optional: `libusb-1.0` via `vcpkg` (`vcpkg install libusb`)
+
+#### 2. Build & Install
+```powershell
+cd native-plugin
+.\build_windows.ps1
+```
+
+#### 3. Installed Output Locations
+- **VST3:** `C:\Program Files\Common Files\VST3\NOCTURN.sequencer.vst3`
+- **Standalone:** `build-win\NovationNocturnAutocrap_artefacts\Release\Standalone\NOCTURN.sequencer.exe`
+
+---
+
+### Linux (VST3 + Standalone)
+
+#### 1. Prerequisites (Ubuntu / Debian)
+```bash
+sudo apt install build-essential cmake pkg-config \
+  libasound2-dev libfreetype6-dev libx11-dev libxinerama-dev \
+  libxrandr-dev libxcursor-dev libwebkit2gtk-4.1-dev libusb-1.0-0-dev
+```
+
+#### 2. Build & Install
+```bash
+cd native-plugin
+chmod +x build_linux.sh
+./build_linux.sh
+```
+
+#### 3. Installed Output Locations
+- **VST3:** `~/.vst3/NOCTURN.sequencer.vst3`
+- **Standalone:** `build-linux/NovationNocturnAutocrap_artefacts/Release/Standalone/NOCTURN.sequencer`
+
+---
+
+### Building with an Existing Local JUCE Checkout
+```bash
+cmake -S native-plugin -B build -DJUCE_DIR=/path/to/JUCE
+cmake --build build --config Release
+```
+
+---
+
+## Hardware MIDI Map (`nocturn-midi.json` Default)
+
+| Control | Direction | CC / Sequence | Normal Mode | `SHIFT` Mode (Hold `CC 81`) |
 | --- | --- | --- | --- | --- |
-| `K1`–`K8` Encoders | In / Out (LED Ring) | `CC 64–71` | Edit active attribute, auto-select lane & load page LEDs | — |
-| `K1`–`K8` Touch | In | `CC 95–102` | Select active sample lane & load page LEDs | — |
-| `B1`–`B4` | In / Out (LED) | `CC 112–115` | Steps 1–4 of active page | Jump to **Page 1–4** |
-| `B8` | In / Out (LED) | `CC 119` | Step 8 of active page | Toggle **Follow Playhead** |
-| `B14`–`B16` | In / Out (LED) | `CC 125–127` | Steps 14–16 of active page | Set length **16 / 32 / 64** |
-| `speedDial` | In / Out (LED Ring) | `CC 74` / `CC 80` | Cycle 8 knob attributes | Set length **16 / 32 / 64** |
-| `speedDialButton` | In | `CC 81` | Quick tap: Play / Stop | Hold: Activate **SHIFT** |
+| `K1`–`K8` Encoders | In / Out (LED Ring) | `CC 64–71` | Edit active Speed Dial attribute for lane `K1`–`K8` | Same parameter editing |
+| `K1`–`K8` Touch | In | `CC 95–102` | Select & audition sample lane, reload LEDs | Select & audition lane |
+| `B1`–`B4` | In / Out (LED) | `CC 112–115` | Toggle steps 1–4 on active page | Jump to **Page 1–4** |
+| `B8` | In / Out (LED) | `CC 119` | Toggle step 8 on active page | Toggle **Follow Playhead** |
+| `B14`–`B16` | In / Out (LED) | `CC 125–127` | Toggle steps 14–16 on active page | Set lane length **16 / 32 / 64** |
+| `speedDial` | In / Out (LED Ring) | `CC 74` / `CC 80` | Cycle 9 attributes (`VOL`, `PCH`, `ATK`, `DEC`, `SUS`, `REL`, `FLT`, `REV`, `DLY`) | Sweep lane length **16 / 32 / 64** |
+| `speedDialButton` | In | `CC 81` | Quick tap `< 260 ms`: Play / Stop (Standalone) | Hold: Activate **SHIFT** |
 | `xfader` | In | `[72, 73]` (8-bit) | Swing, Master Volume, or FX Return | — |
+| `xfaderTouch` | In | `CC 83` | Crossfader touch signal | — |
 
-## Changelog
+### DAW Profiles (`Config` Tab)
 
-### `1.5.0` — 2026-12-29
-- **Added**: BPM-synced GPU-composited **pulse animations & glowing LED indicators** for the active step pad, LED bar, expanding halo ring, velocity lane bar, 8-lane matrix playhead, transport beat counter, and `K1–K8` sample lane hit flash (respects `prefers-reduced-motion`).
-- **Added**: Live **16-LED Nocturn Hardware Mirror Strip** above the step pads showing the exact MIDI OUT LED state (normal & `SHIFT` modes) with active ripple rings.
-- **Added**: **`Smooth Trail (Comet)`** hardware running light mode (new default) with overlap-safe per-button LED restore timers, plus optional **Pulse Speed Dial ring on beat (`CC 80`)** for physical hardware feedback.
-- **Updated**: Bumped version to `1.5.0`.
+| Profile | File | MIDI Channel(s) | Knobs `K1`–`K8` | Touch | Pads `B1`–`B16` | Speed Dial / Push | Crossfader |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Default** | `nocturn-midi.json` | Ch 14 (`0xBD`, JSON `13`) | `CC 64–71` | `CC 95–102` | `CC 112–127` | `CC 74` (LED `80`) / `CC 81` | `[72, 73]` |
+| **MASCHINE** | `nocturn-maschine.json` | Ch 1 (`0xB0`, JSON `0`) | `CC 14–21` | `CC 22–29` | `Note 36–51` (`C1–D#2`) | `CC 1` (LED `80`) / `CC 64` | `CC 7` |
+| **BITWIG** | `nocturn-bitwig.json` | Ch 1 (`0xB0`) / Pads Ch 10 (`0xB9`) | `CC 20–27` | `CC 102–109` | `Note 36–51` (`C1–D#2`, Ch 10) | `CC 74` (LED `80`) / `CC 81` | `CC 11` |
 
-### `1.4.0` — 2026-12-29
-- **Added**: Full **16 / 32 / 64-step polymetric support** per sample lane (`K1`–`K8`), **Apply to All** length button, smart bar tiling on expansion, and **Copy → Next** page duplication.
-- **Added**: **Speed Dial `SHIFT` mode** — quick-tap `CC 81` for Play/Stop, hold `CC 81` (or click **SHIFT**) to rotate the Speed Dial (`CC 74`) between **16 / 32 / 64 steps**, jump pages with **`B1–B4`**, toggle **Follow Playhead** with **`B8`**, or directly select **16 / 32 / 64** with **`B14–B16`**, mirrored on the real Nocturn LEDs.
-- **Added**: **Follow Playhead** auto-paging across Pages 1–4 (`1–16`, `17–32`, `33–48`, `49–64`) with paced hardware LED reloads, plus **Full 32/64 Steps** toggle in the 8-lane overview matrix.
-- **Updated**: Saved Patterns store per-track `stepLength` and full 64-step buffers while staying backward-compatible with older 16-step saved patterns. Bumped version to `1.4.0`.
+---
 
-### `1.3.0` — 2026-12-29
-- **Fixed**: Nocturn MIDI OUT LED feedback (`Ch 14 / 0xBD` matching Rust `autocrap` 0-indexed `"channel": 13`, auto-detect channel/port, paced clear-all → light-active LED sync).
-- **Fixed**: Eliminated audio stuttering with a sample-accurate Web Audio lookahead scheduler, lightweight SVG encoders, memoized UI components, and throttled Signal Monitor logging.
-- **Removed**: Per-step Accent mode and boost (clean per-step Velocity bars retained).
+## Troubleshooting
 
-### `1.2.0` — 2026-12-29
-- **Added**: Per-step velocity bars (`12–127`), `localStorage` **Saved Patterns** bank with JSON Export/Import, auto-select lane on `K1`–`K8` turn, and adjustable Running Light / Test LED Sweep controls.
+- **Controller / port conflict error in DAW:** Disable **Novation Nocturn / autocrap** in your DAW's MIDI Input & Output settings and connect inside the plugin header instead.
+- **`juceaide` link error on macOS (`___cxa_init_primary_exception` / `std::exception_ptr`):** `build_macos.sh` automatically clears polluted `LDFLAGS`/`CPPFLAGS`/`CPATH`/`LIBRARY_PATH` env vars and pins AppleClang + SDK via `xcrun`. If it persists, verify `xcode-select -p` or run `MACOSX_DEPLOYMENT_TARGET=15.0 ./build_macos.sh`.
+- **Single-arch Homebrew `libusb` warning on macOS universal build:** Expected when Homebrew installs `arm64`-only `libusb`. CMake automatically falls back to MIDI/OSC/Host drivers; run `NOCTURN_BUILD_UNIVERSAL=OFF ./build_macos.sh` if you specifically want direct USB on your host architecture.
+- **Logic Pro doesn't show the new AU:** Run `killall -9 AudioComponentRegistrar` and rescan in Logic's Plug-in Manager.
+- **Plugin renamed from `Novation Nocturn Autocrap`:** Internal plugin manufacturer/ID codes (`NvNa` / `Nctn`) and CMake target name are intentionally preserved so existing DAW sessions and cached `build-macos/` folders remain compatible.
 
-### `1.1.0` — 2026-12-29
-- **Added**: Standalone Web Audio **Novation Nocturn Step Sequencer** prototype using the `autocrap` MIDI protocol.
-
-### `1.0.0` — 2026-12-29
-- **Added**: Migrated legacy macOS `novationNocturnAutocrapOSX` repository into a React + TypeScript + Vite web application.
+---
 
 ## Original Credits
-Forked from https://github.com/ahihi/autocrap — thanks to [ahihi](https://github.com/ahihi) for the original `autocrap` driver.
+
+Originally imported from [`gemichelst/Novation-Nocturn-Tools`](https://github.com/gemichelst/Novation-Nocturn-Tools) and built upon [`ahihi/autocrap`](https://github.com/ahihi/autocrap) — thanks to both authors for the original `autocrap` driver and macOS tooling.

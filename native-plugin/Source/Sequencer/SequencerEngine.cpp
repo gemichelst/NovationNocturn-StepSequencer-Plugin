@@ -82,7 +82,7 @@ void SequencerEngine::setSelectedSample(int index)
 
 void SequencerEngine::setSelectedAttrIndex(int index)
 {
-    selectedAttrIndex_.store(juce::jlimit(0, 7, index));
+    selectedAttrIndex_.store(juce::jlimit(0, 8, index));
 }
 
 void SequencerEngine::setActivePage(int page)
@@ -384,7 +384,7 @@ static juce::var patternToVar(const SavedPattern& pat)
         tobj->setProperty("velocities", velsArr);
 
         auto* pobj = new juce::DynamicObject();
-        for (size_t a = 0; a < 8; ++a)
+        for (size_t a = 0; a < 9; ++a)
             pobj->setProperty(attrs[a].id, ts.params.values[a]);
         tobj->setProperty("params", juce::var(pobj));
         tracksArr.add(juce::var(tobj));
@@ -414,6 +414,7 @@ static bool varToPattern(const juce::var& v, SavedPattern& out)
         out.tracks[static_cast<size_t>(i)].index = i;
         out.tracks[static_cast<size_t>(i)].stepLength = StepLength::Steps16;
         out.tracks[static_cast<size_t>(i)].velocities.fill(protocol::kDefaultVelocity);
+        out.tracks[static_cast<size_t>(i)].params = SampleParams{}; // ensures pitch defaults to 64 (0 st) on older saved patterns
     }
 
     for (const auto& tv : *tracksArr)
@@ -447,7 +448,7 @@ static bool varToPattern(const juce::var& v, SavedPattern& out)
 
         if (auto* pobj = tobj->getProperty("params").getDynamicObject())
         {
-            for (size_t a = 0; a < 8; ++a)
+            for (size_t a = 0; a < 9; ++a)
             {
                 if (pobj->hasProperty(attrs[a].id))
                     ts.params.values[a] = protocol::clampMidi7(static_cast<int>(pobj->getProperty(attrs[a].id)));
@@ -544,7 +545,7 @@ void SequencerEngine::fromStateVar(const juce::var& v)
     if (root->hasProperty("bpm")) bpm_.store(juce::jlimit(60, 200, static_cast<int>(root->getProperty("bpm"))));
     if (root->hasProperty("swing")) swing_.store(juce::jlimit(0, 65, static_cast<int>(root->getProperty("swing"))));
     if (root->hasProperty("selectedSample")) selectedSample_.store(juce::jlimit(0, 7, static_cast<int>(root->getProperty("selectedSample"))));
-    if (root->hasProperty("selectedAttrIndex")) selectedAttrIndex_.store(juce::jlimit(0, 7, static_cast<int>(root->getProperty("selectedAttrIndex"))));
+    if (root->hasProperty("selectedAttrIndex")) selectedAttrIndex_.store(juce::jlimit(0, 8, static_cast<int>(root->getProperty("selectedAttrIndex"))));
     if (root->hasProperty("activePage")) activePage_.store(juce::jlimit(0, 3, static_cast<int>(root->getProperty("activePage"))));
     if (root->hasProperty("followPlayhead")) followPlayhead_.store(static_cast<bool>(root->getProperty("followPlayhead")));
     if (root->hasProperty("xfaderValue")) xfaderValue_.store(protocol::clampMidi8(static_cast<int>(root->getProperty("xfaderValue"))));

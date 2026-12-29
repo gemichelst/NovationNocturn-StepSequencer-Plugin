@@ -9,6 +9,7 @@ namespace nocturn
 
 /**
  * 1:1 native JUCE port of src/components/ConfigEditorTab.tsx:
+ * - DAW Profile Switcher (MASCHINE | BITWIG) configuring channel, notes & CCs
  * - 3 preset cards (nocturn-midi.json, nocturn-osc.json, nocturn-osc-raw.json)
  * - Sub-tabs: Expanded Mappings | JSON Config | Startup Trace
  * - Revert & Download JSON buttons
@@ -33,6 +34,7 @@ private:
 
     NovationNocturnProcessor&        proc_;
     SubView                          subView_ = SubView::Mappings;
+    std::array<juce::TextButton, 2>  dawProfileBtns_;
     std::array<juce::TextButton, 3>  presetBtns_;
     juce::TextButton                 tabMappings_ { "Expanded Mappings" };
     juce::TextButton                 tabJson_     { "JSON Config" };

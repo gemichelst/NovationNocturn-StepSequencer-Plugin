@@ -1,0 +1,80 @@
+# Changelog
+
+All notable changes to **NOCTURN.sequencer** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses 4-part versioning (`MAJOR.MINOR.PATCH.BUILD`).
+
+---
+
+## [`1.6.0.0`] — 2026-12-29
+
+### Added
+- **Project Rebrand & Top-Bar Versioning**: Renamed the application, plugin display name, window title, and build artifact names to **`NOCTURN.sequencer`** and displayed **`v1.6.0.0`** directly after the title in the top bar (both web app and native VST3/AU/Standalone plugin).
+- **Sample Pitch (`PCH`) Before `ATK / Attack`**: Added a 9th Speed Dial attribute (`-12 st` to `+12 st`, defaulting to `MIDI 64` / `0 st`) between `VOL` and `ATK`. Applies real-time transposition to custom loaded samples (with duration compensation when pitching down so tails are never cut short) and to all 8 built-in TR synth voices and tuned filters (clamped below Nyquist).
+- **DAW Profile Switcher (`MASCHINE` / `BITWIG`)**: Added one-click **`MASCHINE`** and **`BITWIG`** buttons at the top of the **Config** tab that load full `autocrap` JSON configs (`nocturn-maschine.json`, `nocturn-bitwig.json`), configure MIDI channels, knob/touch CCs, pad notes (`C1–D#2` / `36–51`), Speed Dial, push button, and crossfader mappings, persist in plugin state, route remapped CCs directly in the processor, and update exported JSON filenames.
+- **Full Documentation Suite**: Added detailed [`README.md`](./README.md) with macOS/Windows/Linux build & install instructions, comprehensive [`DOCUMENTATION.md`](./DOCUMENTATION.md), and standalone [`CHANGELOG.md`](./CHANGELOG.md), all mirrored inside `native-plugin/` and bundled in the exported source `.zip`.
+
+### Fixed
+- **0-Indexed MIDI Channel Display & Routing**: Fixed `Config` Expanded Mappings table, Live Signal Monitor inbound logging, and Virtual Controller feedback so JSON `"channel": 0` displays and sends **Ch 1** (instead of falling back) and `"channel": 9` / `13` display **Ch 10** / **Ch 14**.
+- **Top-Bar Overlap Guard (Native Plugin)**: Added width-safe nav layout in `PluginEditor.cpp` so the brand title, version badge, and 5 nav tabs never overlap even at the minimum `960px` window width.
+- **Versioned Export Archive**: Renamed downloaded plugin ZIP archive to `nocturn-sequencer-v1.6.0.0-vst3-au.zip`.
+
+### Compatibility Notes
+- Internal CMake target (`NovationNocturnAutocrap`), bundle ID (`com.doerd.novationnocturn.plugin`), and plugin ID codes (`NvNa` / `Nctn`) are preserved so existing DAW sessions and cached `build-macos/` folders remain compatible.
+- Older saved patterns missing `pitch` automatically default to `64` (`0 st`).
+
+---
+
+## [`1.5.0.0`] — 2026-12-29
+
+### Added
+- **Always-On DAW Host Sync (VST3 / AU)**: Host tempo (including fractional & automated BPM), Play/Stop, timeline seeks, and loop wraps automatically drive the sample-accurate PPQ-locked sequencer in VST3/AU mode (manual BPM slider and sync toggle hidden in DAW mode; Standalone retains internal controls).
+- **Project / Track Title on Saved Patterns**: Added a `Project / Track Title` field beside `Pattern Name` when saving patterns, displayed on saved chips and tooltips (backward-compatible with older saved patterns).
+- **Interactive `Help` Tab & Hover Tooltips**: Added a 5th **Help** tab in the native plugin with an interactive Novation Nocturn vector outline, hover/click inspector, quick-reference cards, dark zinc/amber `TooltipWindow` across all controls, and a prominent warning to **disable Novation Nocturn in DAW MIDI settings**.
+- **Glowing Hardware/Software LEDs & Pulse Animations**: Added BPM-synced step pulse, expanding halo rings, velocity bar caps, `K1`–`K8` hit flashes, 16-LED hardware mirror strip, **`Smooth Trail (Comet)`** running light mode (new default) with overlap-safe restore timers, and optional **`CC 80` beat ring pulse**.
+
+### Fixed
+- **macOS AppleClang 17 / `juceaide` Build Fixes**: Moved macOS deployment target and universal architecture config before `project()` in `CMakeLists.txt`, sanitized polluted compiler/linker shell env vars and pinned AppleClang/SDK via `xcrun` in `build_macos.sh`, cached `juceaide` across rebuilds, and added `lipo -archs` validation for single-arch Homebrew `libusb`.
+- **JUCE 8 API & Warning Cleanup**: Fixed 5-arg `loadImpulseResponse` overload, replaced deprecated `getStringWidthFloat` with `juce::GlyphArrangement::getStringWidth`, added explicit enum cases and signed/unsigned casts, and switched host playhead `Optional<double>` access to JUCE 8-safe `if (auto ...)` checks.
+
+---
+
+## [`1.4.0.0`] — 2026-12-29
+
+### Added
+- **Native VST3 / AU / Standalone Plugin (`/native-plugin/`)**: Complete C++20 / JUCE 8.0.4 port featuring `DrumEngine` DSP, custom sample loader (`WAV`/`AIFF`/`MP3`/`OGG`/`FLAC`), `NocturnDriverBridge` (OS MIDI, OSC UDP, optional `libusb-1.0`), `NocturnMappingEngine`, `LaunchDaemon` generator, `SignalMonitor`, and 1:1 dark zinc/amber UI.
+- **Zero-Dependency ZIP Exporter**: Added **`VST3 / AU Source (.zip)`** button in the web app footer bundling `/native-plugin/` via `import.meta.glob`.
+- **Polymetric 16 / 32 / 64-Step Sequencer**: Independent length per lane (`K1`–`K8`), smart bar tiling on expansion, **Apply to All**, **`Copy → Next`**, **Follow Playhead** auto-paging, and **Full 32/64 Steps** matrix view.
+- **Speed Dial `SHIFT` Mode (`CC 81`)**: Quick tap (`< 260 ms`) for Play/Stop; hold to rotate Speed Dial between `16 / 32 / 64`, jump pages with `B1`–`B4`, toggle Follow with `B8`, or set length directly with `B14`–`B16`.
+
+---
+
+## [`1.3.0.0`] — 2026-12-29
+
+### Fixed
+- **Bidirectional Nocturn LED Feedback**: Defaulted MIDI OUT to **Channel 14 (`0xBD`)** to match Rust `autocrap`'s 0-indexed `"channel": 13`, added auto-detect channel/port locking, and implemented paced clear-all (`0`) → light-active LED sync (`USB Pace 0–8 ms`, `LED ON Val 127 / 1`).
+- **Audio Timing & UI Performance**: Eliminated stuttering with a sample-accurate Web Audio lookahead scheduler (`25 ms`), lightweight SVG rotary encoders, memoized components, and throttled Signal Monitor rendering.
+
+### Removed
+- Removed per-step Accent toggle/boost in favor of cleaner per-step Velocity bars.
+
+---
+
+## [`1.2.0.0`] — 2026-12-29
+
+### Added
+- Per-step velocity lane (`12–127`), `localStorage` Saved Patterns bank with JSON Export/Import, auto-select sample lane on `K1`–`K8` turn, Running Light mode selector, and **Test LED Sweep**.
+
+---
+
+## [`1.1.0.0`] — 2026-12-29
+
+### Added
+- Standalone Web Audio **Novation Nocturn Step Sequencer** powered by the `autocrap` MIDI protocol with 8 TR drum voices, custom sample loading, Speed Dial 8-attribute editing, and swing crossfader.
+
+---
+
+## [`1.0.0.0`] — 2026-12-29
+
+### Added
+- Initial migration of the `gemichelst/Novation-Nocturn-Tools` (`novationNocturnAutocrapOSX`) repository into an interactive React + TypeScript + Vite web controller, MIDI/OSC mapping editor, and macOS LaunchDaemon generator.

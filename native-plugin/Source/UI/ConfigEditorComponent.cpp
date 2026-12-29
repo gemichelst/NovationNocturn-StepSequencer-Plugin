@@ -7,10 +7,27 @@ namespace nocturn
 ConfigEditorComponent::ConfigEditorComponent(NovationNocturnProcessor& proc)
     : proc_(proc)
 {
+    const auto& dawProfiles = NocturnMappingEngine::getDawProfiles();
+    for (size_t i = 0; i < 2; ++i)
+    {
+        auto& b = dawProfileBtns_[i];
+        b.setButtonText(dawProfiles[i].label);
+        b.setTooltip(dawProfiles[i].description);
+        const auto targetProfile = dawProfiles[i].profile;
+        b.onClick = [this, targetProfile]()
+        {
+            proc_.selectDawProfile(targetProfile);
+            jsonEditor_.setText(proc_.getConfigJson(), false);
+            refresh();
+        };
+        addAndMakeVisible(b);
+    }
+
     const auto& presets = NocturnMappingEngine::getPresets();
     for (size_t i = 0; i < 3; ++i)
     {
         presetBtns_[i].setButtonText(juce::String(presets[i].label) + " — " + presets[i].filename);
+        presetBtns_[i].setTooltip(presets[i].description);
         presetBtns_[i].onClick = [this, i]()
         {
             proc_.selectConfigPreset(static_cast<PresetKey>(i));
@@ -30,9 +47,14 @@ ConfigEditorComponent::ConfigEditorComponent(NovationNocturnProcessor& proc)
     revertBtn_.setColour(juce::TextButton::buttonColourId, theme::kZinc950);
     revertBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc300);
     revertBtn_.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+    revertBtn_.setTooltip("Restore the selected DAW profile or preset JSON configuration.");
     revertBtn_.onClick = [this]()
     {
-        proc_.selectConfigPreset(proc_.getPresetKey());
+        const auto dp = proc_.getDawProfile();
+        if (dp != DawProfile::Default)
+            proc_.selectDawProfile(dp);
+        else
+            proc_.selectConfigPreset(proc_.getPresetKey());
         jsonEditor_.setText(proc_.getConfigJson(), false);
         refresh();
     };
@@ -41,11 +63,15 @@ ConfigEditorComponent::ConfigEditorComponent(NovationNocturnProcessor& proc)
     downloadBtn_.setColour(juce::TextButton::buttonColourId, theme::kAmber500);
     downloadBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc950);
     downloadBtn_.setColour(juce::ComboBox::outlineColourId, theme::kAmber400);
+    downloadBtn_.setTooltip("Export the active autocrap JSON config file (e.g. nocturn-maschine.json or nocturn-bitwig.json).");
     downloadBtn_.onClick = [this]()
     {
-        const auto meta = NocturnMappingEngine::getPresetMeta(proc_.getPresetKey());
+        const auto dp = proc_.getDawProfile();
+        const juce::String fname = (dp != DawProfile::Default)
+            ? juce::String(NocturnMappingEngine::getDawProfileMeta(dp).filename)
+            : juce::String(NocturnMappingEngine::getPresetMeta(proc_.getPresetKey()).filename);
         chooser_ = std::make_unique<juce::FileChooser>("Save autocrap config JSON",
-                                                       juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(meta.filename),
+                                                       juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(fname),
                                                        "*.json");
         chooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
                               [this](const juce::FileChooser& fc)
@@ -149,8 +175,8 @@ void ConfigEditorComponent::MappingsTable::paint(juce::Graphics& g)
                    colX[4], y, 80, rowH, juce::Justification::centredLeft, false);
 
         g.setColour(theme::kEmerald300);
-        const juce::String targetStr = ctrl.midiChannel > 0
-            ? ("Ch " + juce::String(ctrl.midiChannel) + " " + ctrl.midiKind + " " + juce::String(ctrl.midiNum))
+        const juce::String targetStr = ctrl.midiChannel >= 0
+            ? ("Ch " + juce::String(ctrl.midiChannel + 1) + " " + ctrl.midiKind + " " + juce::String(ctrl.midiNum))
             : (ctrl.midiKind + " #" + juce::String(std::max(0, ctrl.midiNum)));
         g.drawText(targetStr, colX[5], y, std::max(80, w - colX[5] - 10), rowH,
                    juce::Justification::centredLeft, true);
@@ -159,10 +185,20 @@ void ConfigEditorComponent::MappingsTable::paint(juce::Graphics& g)
 
 void ConfigEditorComponent::refresh()
 {
+    const auto activeDaw = proc_.getDawProfile();
+    const auto& dawProfiles = NocturnMappingEngine::getDawProfiles();
+    for (size_t i = 0; i < 2; ++i)
+    {
+        const bool active = (dawProfiles[i].profile == activeDaw);
+        dawProfileBtns_[i].setColour(juce::TextButton::buttonColourId, active ? theme::kAmber500 : theme::kZinc950);
+        dawProfileBtns_[i].setColour(juce::ComboBox::outlineColourId, active ? theme::kAmber400 : theme::kZinc700);
+        dawProfileBtns_[i].setColour(juce::TextButton::textColourOffId, active ? theme::kZinc950 : theme::kZinc200);
+    }
+
     const auto activeKey = proc_.getPresetKey();
     for (size_t i = 0; i < 3; ++i)
     {
-        const bool active = (static_cast<PresetKey>(i) == activeKey);
+        const bool active = (activeDaw == DawProfile::Default && static_cast<PresetKey>(i) == activeKey);
         presetBtns_[i].setColour(juce::TextButton::buttonColourId, active ? theme::kAmber500.withAlpha(0.14f) : theme::kZinc900);
         presetBtns_[i].setColour(juce::ComboBox::outlineColourId, active ? theme::kAmber400 : theme::kZinc800);
         presetBtns_[i].setColour(juce::TextButton::textColourOffId, active ? theme::kAmber200 : theme::kZinc200);
@@ -195,15 +231,45 @@ void ConfigEditorComponent::refresh()
 
 void ConfigEditorComponent::paint(juce::Graphics& g)
 {
-    const float cardY = 82.0f;
-    theme::drawCard(g, { 0.0f, cardY, static_cast<float>(getWidth()), static_cast<float>(getHeight()) - cardY },
+    const float w = static_cast<float>(getWidth());
+
+    // DAW Profile bar (MASCHINE / BITWIG)
+    const juce::Rectangle<float> dawBar(0.0f, 0.0f, w, 52.0f);
+    theme::drawCard(g, dawBar, theme::kZinc900.withAlpha(0.9f), theme::kZinc800, 12.0f);
+
+    g.setColour(theme::kZinc100);
+    g.setFont(theme::uiFont(12.5f, true));
+    g.drawText("DAW Profile", 14, 0, 88, 52, juce::Justification::centredLeft, false);
+
+    const auto dp = proc_.getDawProfile();
+    if (dp != DawProfile::Default)
+    {
+        const auto meta = NocturnMappingEngine::getDawProfileMeta(dp);
+        g.setColour(theme::kAmber300);
+        g.setFont(theme::monoFont(10.5f, true));
+        g.drawText(juce::String(meta.label) + " ACTIVE  ·  " + meta.summary,
+                   344, 0, std::max(100, getWidth() - 358), 52,
+                   juce::Justification::centredLeft, true);
+    }
+    else
+    {
+        const auto meta = NocturnMappingEngine::getPresetMeta(proc_.getPresetKey());
+        g.setColour(theme::kZinc400);
+        g.setFont(theme::monoFont(10.5f));
+        g.drawText("Default preset: " + juce::String(meta.filename) + "  ·  Click MASCHINE or BITWIG to auto-configure MIDI.",
+                   344, 0, std::max(100, getWidth() - 358), 52,
+                   juce::Justification::centredLeft, true);
+    }
+
+    const float cardY = 142.0f;
+    theme::drawCard(g, { 0.0f, cardY, w, static_cast<float>(getHeight()) - cardY },
                     theme::kZinc900.withAlpha(0.85f), theme::kZinc800, 12.0f);
     g.setColour(theme::kZinc800);
-    g.drawHorizontalLine(static_cast<int>(cardY + 46), 0.0f, static_cast<float>(getWidth()));
+    g.drawHorizontalLine(static_cast<int>(cardY + 46), 0.0f, w);
 
     if (subView_ == SubView::Json && proc_.getConfigError().isNotEmpty())
     {
-        const juce::Rectangle<float> errBox(14.0f, cardY + 54.0f, static_cast<float>(getWidth() - 28), 26.0f);
+        const juce::Rectangle<float> errBox(14.0f, cardY + 54.0f, w - 28.0f, 26.0f);
         g.setColour(theme::kRose500.withAlpha(0.16f));
         g.fillRoundedRectangle(errBox, 6.0f);
         g.setColour(theme::kRose400.withAlpha(0.6f));
@@ -217,11 +283,15 @@ void ConfigEditorComponent::paint(juce::Graphics& g)
 
 void ConfigEditorComponent::resized()
 {
+    // DAW Profile switcher buttons inside top bar
+    dawProfileBtns_[0].setBounds(108, 10, 108, 32); // MASCHINE
+    dawProfileBtns_[1].setBounds(224, 10, 108, 32); // BITWIG
+
     const int pw = (getWidth() - 24) / 3;
     for (int i = 0; i < 3; ++i)
-        presetBtns_[static_cast<size_t>(i)].setBounds(i * (pw + 12), 0, pw, 68);
+        presetBtns_[static_cast<size_t>(i)].setBounds(i * (pw + 12), 62, pw, 68);
 
-    const int topY = 90;
+    const int topY = 150;
     tabMappings_.setBounds(14, topY, 174, 28);
     tabJson_.setBounds(194, topY, 108, 28);
     tabTrace_.setBounds(308, topY, 114, 28);
@@ -229,7 +299,7 @@ void ConfigEditorComponent::resized()
     downloadBtn_.setBounds(getWidth() - 128, topY, 114, 28);
     revertBtn_.setBounds(getWidth() - 208, topY, 72, 28);
 
-    const int bodyY = 132;
+    const int bodyY = 192;
     const int bodyH = std::max(120, getHeight() - bodyY - 8);
     mappingsViewport_.setBounds(4, bodyY, getWidth() - 8, bodyH);
     mappingsTable_.setSize(std::max(600, mappingsViewport_.getWidth() - 10),

@@ -25,9 +25,23 @@ public:
         const char*  description;
     };
 
+    struct DawProfileMeta
+    {
+        DawProfile   profile;
+        const char*  label;
+        const char*  filename;
+        int          defaultChannelOneIdx; // 1..16
+        const char*  summary;
+        const char*  description;
+    };
+
     static const std::array<PresetMeta, 3>& getPresets();
     static juce::String getPresetJson(PresetKey key);
     static PresetMeta getPresetMeta(PresetKey key);
+
+    static const std::array<DawProfileMeta, 2>& getDawProfiles();
+    static DawProfileMeta getDawProfileMeta(DawProfile profile);
+    static juce::String getDawProfileJson(DawProfile profile);
 
     static bool parseConfig(const juce::String& jsonText,
                             juce::var& outConfig,

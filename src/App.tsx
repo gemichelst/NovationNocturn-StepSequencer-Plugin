@@ -44,7 +44,7 @@ import { LaunchDaemonTab } from './components/LaunchDaemonTab';
 
 type TabKey = 'sequencer' | 'controller' | 'config' | 'daemon';
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0.0';
 const SAVED_PATTERNS_KEY = 'nocturn_saved_patterns_v1';
 const CHASE_SETTINGS_KEY = 'nocturn_led_chase_v2';
 const MAX_LOGS = 48;
@@ -1629,7 +1629,8 @@ export const App: React.FC = () => {
             className="text-base font-semibold tracking-tight text-zinc-100 whitespace-nowrap shrink-0 flex items-center gap-2"
           >
             <Sliders className="w-4 h-4 text-amber-400" />
-            <span>Novation Nocturn</span>
+            <span>NOCTURN.sequencer</span>
+            <span className="font-mono text-xs font-medium text-amber-300">v{APP_VERSION}</span>
           </button>
 
           <nav className="flex items-center gap-5 overflow-x-auto text-sm font-medium">
@@ -1820,14 +1821,14 @@ export const App: React.FC = () => {
       {/* Quiet Version Footer */}
       <footer className="border-t border-zinc-900 px-4 md:px-6 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
-          <span>Novation Nocturn Autocrap Step Sequencer · v{APP_VERSION}</span>
+          <span>NOCTURN.sequencer · v{APP_VERSION}</span>
           <div className="flex flex-wrap items-center gap-4">
             <span>Spacebar to play/stop · Hold CC 81 for SHIFT · MIDI Out Ch {chaseSettings.midiOutChannel}</span>
             <button
               type="button"
               onClick={() => {
                 const count = downloadNativePluginZip();
-                setMidiNotice(`Downloaded native VST3/AU JUCE plugin project (${count} files) as novation-nocturn-autocrap-vst3-au.zip.`);
+                setMidiNotice(`Downloaded NOCTURN.sequencer v${APP_VERSION} VST3/AU JUCE plugin project (${count} files) as nocturn-sequencer-v${APP_VERSION}-vst3-au.zip.`);
               }}
               className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-amber-300 transition-colors whitespace-nowrap"
             >

@@ -79,6 +79,7 @@ private:
         double decSec = 0.1;
         float  susLvl = 0.0001f;
         double relSec = 0.1;
+        double pitchRatio = 1.0;
 
         double phase1 = 0.0;
         double phase2 = 0.0;

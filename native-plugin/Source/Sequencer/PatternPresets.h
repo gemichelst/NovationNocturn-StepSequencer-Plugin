@@ -16,6 +16,18 @@ inline juce::String KnobAttributeMeta::formatValue(int midiVal) const
         case KnobAttribute::Reverb:
         case KnobAttribute::Delay:
             return juce::String(static_cast<int>(std::round(norm * 100.0))) + "%";
+        case KnobAttribute::Pitch:
+        {
+            const int c = protocol::clampMidi7(midiVal);
+            if (c == 64)
+                return "0 st";
+            const double st = midiToPitchSemitones(c);
+            const double rounded = std::round(st);
+            const juce::String sign = st > 0.0 ? "+" : "";
+            if (std::abs(st - rounded) < 0.05)
+                return sign + juce::String(static_cast<int>(rounded)) + " st";
+            return sign + juce::String(st, 1) + " st";
+        }
         case KnobAttribute::Attack:
             return juce::String(static_cast<int>(std::round(1.0 + norm * norm * 499.0))) + "ms";
         case KnobAttribute::Decay:
@@ -35,10 +47,11 @@ inline juce::String KnobAttributeMeta::formatValue(int midiVal) const
     return {};
 }
 
-inline const std::array<KnobAttributeMeta, 8>& getKnobAttributes()
+inline const std::array<KnobAttributeMeta, 9>& getKnobAttributes()
 {
-    static const std::array<KnobAttributeMeta, 8> kAttrs {{
+    static const std::array<KnobAttributeMeta, 9> kAttrs {{
         { KnobAttribute::Volume,  "volume",  "Volume",        "VOL", "%",  "Sample output level before master bus." },
+        { KnobAttribute::Pitch,   "pitch",   "Sample Pitch",  "PCH", "st", "Transpose sample pitch (-12 to +12 semitones)." },
         { KnobAttribute::Attack,  "attack",  "ADSR Attack",   "ATK", "ms", "Envelope rise time from trigger to peak." },
         { KnobAttribute::Decay,   "decay",   "ADSR Decay",    "DEC", "ms", "Time from peak down to sustain level." },
         { KnobAttribute::Sustain, "sustain", "ADSR Sustain",  "SUS", "%",  "Held envelope level after decay." },
@@ -177,7 +190,7 @@ inline std::array<SampleTrack, 8> createInitialTracks()
                          SynthVoiceKind kind,
                          uint32_t accentArgb,
                          const std::array<bool, 16>& base,
-                         std::array<int, 8> p) -> SampleTrack
+                         std::array<int, 9> p) -> SampleTrack
     {
         SampleTrack t;
         t.index = idx;
@@ -196,14 +209,14 @@ inline std::array<SampleTrack, 8> createInitialTracks()
     };
 
     return {{
-        makeTrack(0, "Kick",       SynthVoiceKind::Kick,      0xFFF59E0B, house[0], { 112, 0, 44,  0, 28, 118,  6,  0 }),
-        makeTrack(1, "Snare",      SynthVoiceKind::Snare,     0xFFFB923C, house[1], {  96, 0, 38,  0, 24, 108, 24,  8 }),
-        makeTrack(2, "Closed Hat", SynthVoiceKind::ClosedHat, 0xFFFACC15, house[2], {  82, 0, 18,  0, 12, 122, 14, 18 }),
-        makeTrack(3, "Open Hat",   SynthVoiceKind::OpenHat,   0xFFEAB308, house[3], {  78, 0, 58, 10, 42, 120, 22, 24 }),
-        makeTrack(4, "Clap",       SynthVoiceKind::Clap,      0xFFF97316, house[4], {  90, 2, 40,  0, 30, 104, 34, 14 }),
-        makeTrack(5, "Low Tom",    SynthVoiceKind::LowTom,    0xFFFB7185, house[5], {  88, 0, 52,  0, 36,  86, 20, 12 }),
-        makeTrack(6, "Rimshot",    SynthVoiceKind::Rim,       0xFF38BDF8, house[6], {  84, 0, 22,  0, 14, 112, 28, 32 }),
-        makeTrack(7, "FM Perc",    SynthVoiceKind::FmPerc,    0xFF34D399, house[7], {  76, 0, 34,  6, 26, 100, 36, 42 }),
+        makeTrack(0, "Kick",       SynthVoiceKind::Kick,      0xFFF59E0B, house[0], { 112, 64, 0, 44,  0, 28, 118,  6,  0 }),
+        makeTrack(1, "Snare",      SynthVoiceKind::Snare,     0xFFFB923C, house[1], {  96, 64, 0, 38,  0, 24, 108, 24,  8 }),
+        makeTrack(2, "Closed Hat", SynthVoiceKind::ClosedHat, 0xFFFACC15, house[2], {  82, 64, 0, 18,  0, 12, 122, 14, 18 }),
+        makeTrack(3, "Open Hat",   SynthVoiceKind::OpenHat,   0xFFEAB308, house[3], {  78, 64, 0, 58, 10, 42, 120, 22, 24 }),
+        makeTrack(4, "Clap",       SynthVoiceKind::Clap,      0xFFF97316, house[4], {  90, 64, 2, 40,  0, 30, 104, 34, 14 }),
+        makeTrack(5, "Low Tom",    SynthVoiceKind::LowTom,    0xFFFB7185, house[5], {  88, 64, 0, 52,  0, 36,  86, 20, 12 }),
+        makeTrack(6, "Rimshot",    SynthVoiceKind::Rim,       0xFF38BDF8, house[6], {  84, 64, 0, 22,  0, 14, 112, 28, 32 }),
+        makeTrack(7, "FM Perc",    SynthVoiceKind::FmPerc,    0xFF34D399, house[7], {  76, 64, 0, 34,  6, 26, 100, 36, 42 }),
     }};
 }
 

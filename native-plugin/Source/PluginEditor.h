@@ -47,7 +47,7 @@ private:
     NocturnLookAndFeel        lnf_;
 
     // Top bar
-    juce::TextButton                brandBtn_ { "Novation Nocturn" };
+    juce::TextButton                brandBtn_ { "NOCTURN.sequencer" };
     std::array<juce::TextButton, 5> navBtns_;
     juce::TextButton                connectMidiBtn_ { "Connect MIDI" };
     juce::ComboBox                  midiPortCombo_;

@@ -15,7 +15,7 @@ namespace nocturn
  * - Saved Patterns Bank (save, load, delete, JSON export/import)
  * - Main Hardware Surface:
  *     - Selected Sample + Speed Dial Attribute Header (Sync LEDs, Trigger Hit, Clear Lane)
- *     - Speed Dial 8-Attribute Bar (VOL, ATK, DEC, SUS, REL, FLT, REV, DLY)
+ *     - Speed Dial 9-Attribute Bar (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, DLY)
  *     - K1-K8 Sample Encoder Cards w/ lane hit flash, Mute, Load WAV/MP3/OGG, Revert
  *     - Speed Dial Column (lg encoder, SHIFT toggle, Tap/Hold button)
  *     - Length (16/32/64), Apply to All, Page 1-4 w/ active indicator, Copy -> Next, Follow On/Off
@@ -75,8 +75,8 @@ private:
     juce::TextButton triggerBtn_     { "Trigger Hit" };
     juce::TextButton clearLaneBtn_   { "Clear Lane" };
 
-    // 8-attribute bar
-    std::array<juce::TextButton, 8> attrBtns_;
+    // 9-attribute bar (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, DLY)
+    std::array<juce::TextButton, 9> attrBtns_;
 
     // K1-K8 encoders + action buttons
     std::array<std::unique_ptr<RotaryEncoderComponent>, 8> trackKnobs_;

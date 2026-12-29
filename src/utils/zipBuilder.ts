@@ -114,7 +114,7 @@ export function downloadNativePluginZip(): number {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'novation-nocturn-autocrap-vst3-au.zip';
+  a.download = 'nocturn-sequencer-v1.6.0.0-vst3-au.zip';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

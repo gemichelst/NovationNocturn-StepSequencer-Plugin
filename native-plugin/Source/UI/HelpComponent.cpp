@@ -59,7 +59,7 @@ void HelpComponent::rebuildHotspots()
         h.midiInfo = "Ch " + juce::String(ch) + " (" + chHex + ")  ·  Turn: CC " + juce::String(protocol::kKnobInBase + i)
                    + "  ·  LED Ring: CC " + juce::String(protocol::kKnobOutBase + i)
                    + "  ·  Touch: CC " + juce::String(protocol::kKnobTouchBase + i);
-        h.normalUse = "Adjusts the currently selected Speed Dial parameter (VOL, ATK, DEC, SUS, REL, FLT, REV, or DLY) for lane K"
+        h.normalUse = "Adjusts the currently selected Speed Dial parameter (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, or DLY) for lane K"
                     + juce::String(i + 1) + " (" + trk.name + "). Touching the cap selects lane K" + juce::String(i + 1) + " and auditions the sound when stopped.";
         h.shiftUse = "Same lane parameter control while holding SHIFT. LED collar updates immediately to mirror the lane value.";
         h.tip = "Turn slowly for fine tweaks. Click WAV on a lane card in Sequencer to load your own sample onto K" + juce::String(i + 1) + ".";
@@ -121,7 +121,7 @@ void HelpComponent::rebuildHotspots()
         sd.title = "Speed Dial (Large Center Encoder)";
         sd.midiInfo = "Ch " + juce::String(ch) + " (" + chHex + ")  ·  Turn: CC " + juce::String(protocol::kSpeedDialIn)
                     + "  ·  LED Ring: CC " + juce::String(protocol::kSpeedDialOut);
-        sd.normalUse = "Selects which parameter K1-K8 control across all 8 lanes: VOL, ATK, DEC, SUS, REL, FLT, REV, or DLY. Pulses on every quarter-note beat when beat ring pulse is enabled.";
+        sd.normalUse = "Selects which parameter K1-K8 control across all 8 lanes: VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, or DLY. Pulses on every quarter-note beat when beat ring pulse is enabled.";
         sd.shiftUse = "Hold CC 81 + Turn Speed Dial: changes the selected lane length between 16, 32, and 64 steps.";
         sd.tip = "Hover any attribute button in Sequencer to see its exact range and sound-shaping effect.";
         hotspots_.push_back(std::move(sd));
@@ -414,22 +414,22 @@ void HelpComponent::paint(juce::Graphics& g)
     const float refW = (w - refGap * 2.0f) / 3.0f;
     const float refH = 290.0f;
 
-    // Card A: Speed Dial 8 Attributes
+    // Card A: Speed Dial 9 Attributes
     const juce::Rectangle<float> c1(0.0f, refY, refW, refH);
     theme::drawCard(g, c1, theme::kZinc900, theme::kZinc800, 12.0f);
     g.setColour(theme::kZinc100);
     g.setFont(theme::uiFont(13.0f, true));
     g.drawText("Speed Dial Attributes (K1-K8)", 16, static_cast<int>(refY + 14), static_cast<int>(refW - 32), 20, juce::Justification::centredLeft, false);
     const auto& attrs = getKnobAttributes();
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < 9; ++i)
     {
-        const int ry = static_cast<int>(refY + 46 + i * 28);
+        const int ry = static_cast<int>(refY + 46 + i * 25);
         g.setColour(theme::kAmber300);
         g.setFont(theme::monoFont(10.5f, true));
-        g.drawText(attrs[static_cast<size_t>(i)].shortLabel, 16, ry, 42, 20, juce::Justification::centredLeft, false);
+        g.drawText(attrs[static_cast<size_t>(i)].shortLabel, 16, ry, 42, 18, juce::Justification::centredLeft, false);
         g.setColour(theme::kZinc300);
         g.setFont(theme::uiFont(11.0f));
-        g.drawText(attrs[static_cast<size_t>(i)].description, 60, ry, static_cast<int>(refW - 76), 20, juce::Justification::centredLeft, true);
+        g.drawText(attrs[static_cast<size_t>(i)].description, 60, ry, static_cast<int>(refW - 76), 18, juce::Justification::centredLeft, true);
     }
 
     // Card B: SHIFT Overlay Map

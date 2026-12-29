@@ -12,7 +12,7 @@ if(CMAKE_HOST_APPLE AND NOT CMAKE_TOOLCHAIN_FILE)
     endif()
 endif()
 
-project(NovationNocturnAutocrap VERSION 1.5.0 LANGUAGES C CXX)
+project(NovationNocturnAutocrap VERSION 1.6.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -77,7 +77,7 @@ if(APPLE)
 endif()
 
 juce_add_plugin(NovationNocturnAutocrap
-    COMPANY_NAME                "Novation Nocturn Tools"
+    COMPANY_NAME                "NOCTURN.sequencer"
     COMPANY_WEBSITE             "https://github.com/gemichelst/Novation-Nocturn-Tools"
     BUNDLE_ID                   "com.doerd.novationnocturn.plugin"
     IS_SYNTH                    TRUE
@@ -89,8 +89,8 @@ juce_add_plugin(NovationNocturnAutocrap
     PLUGIN_MANUFACTURER_CODE    NvNa
     PLUGIN_CODE                 Nctn
     FORMATS                     ${NOCTURN_FORMATS}
-    PRODUCT_NAME                "Novation Nocturn Autocrap"
-    DESCRIPTION                 "16/32/64-step polymetric drum machine, MIDI/OSC mapping debugger, and LaunchDaemon generator for Novation Nocturn (autocrap)."
+    PRODUCT_NAME                "NOCTURN.sequencer"
+    DESCRIPTION                 "NOCTURN.sequencer — 16/32/64-step polymetric drum machine, MIDI/OSC mapping debugger, and LaunchDaemon generator for Novation Nocturn."
     VST3_CATEGORIES             "Instrument" "Drum" "Synth"
     AU_MAIN_TYPE                kAudioUnitType_MusicDevice
 )
@@ -143,7 +143,7 @@ target_compile_definitions(NovationNocturnAutocrap PUBLIC
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
-    NOCTURN_APP_VERSION="1.5.0"
+    NOCTURN_APP_VERSION="1.6.0.0"
     NOCTURN_HAS_LIBUSB=${NOCTURN_HAS_LIBUSB}
 )
 

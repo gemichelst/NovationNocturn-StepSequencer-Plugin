@@ -168,9 +168,9 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     addAndMakeVisible(triggerBtn_);
     addAndMakeVisible(clearLaneBtn_);
 
-    // 8-attribute bar
+    // 9-attribute bar (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, DLY)
     const auto& attrs = getKnobAttributes();
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < 9; ++i)
     {
         auto& b = attrBtns_[static_cast<size_t>(i)];
         const juce::String lbl = juce::String(attrs[static_cast<size_t>(i)].shortLabel) + " · " +
@@ -507,7 +507,7 @@ void StepSequencerComponent::refresh(bool forceLayout)
         bpmSlider_.setValue(juce::jlimit(60.0, 200.0, effBpm), juce::dontSendNotification);
     swingSlider_.setValue(seq.getSwing(), juce::dontSendNotification);
 
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < 9; ++i)
     {
         const bool isAct = (!shift && i == attrIdx);
         auto& b = attrBtns_[static_cast<size_t>(i)];
@@ -543,7 +543,7 @@ void StepSequencerComponent::refresh(bool forceLayout)
     }
 
     const int sdVal = shift ? stepLengthToDialVal(activeTrack.stepLength)
-                            : static_cast<int>(std::round((attrIdx / 7.0) * 127.0));
+                            : static_cast<int>(std::round((attrIdx / 8.0) * 127.0));
     speedDial_->setAccent(shift ? RotaryEncoderComponent::Accent::Amber : RotaryEncoderComponent::Accent::Cyan);
     speedDial_->setValue(sdVal);
     speedDial_->setTouched(shift || proc_.getVirtualSpeedDialTouched());
@@ -706,11 +706,11 @@ void StepSequencerComponent::layoutSections()
     triggerBtn_.setBounds(w - 202, mainY + 20, 86, 28);
     syncLedsBtn_.setBounds(w - 290, mainY + 20, 80, 28);
 
-    // Speed Dial 8-attribute bar
+    // Speed Dial 9-attribute bar (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, DLY)
     const int attrY = mainY + 86;
-    const int attrGap = 6;
-    const int attrW = (w - 40 - attrGap * 7) / 8;
-    for (int i = 0; i < 8; ++i)
+    const int attrGap = 5;
+    const int attrW = (w - 40 - attrGap * 8) / 9;
+    for (int i = 0; i < 9; ++i)
         attrBtns_[static_cast<size_t>(i)].setBounds(20 + i * (attrW + attrGap), attrY, attrW, 30);
 
     // K1-K8 encoders + Speed Dial column
@@ -989,7 +989,7 @@ void StepSequencerComponent::paint(juce::Graphics& g)
     g.setColour(theme::kZinc200);
     g.setFont(theme::uiFont(11.5f, true));
     g.drawText(shift ? ("SHIFT · " + juce::String(activeTrack.lengthInt()) + " Steps")
-                     : ("Speed Dial · " + juce::String(attrIdx + 1) + " / 8"),
+                     : ("Speed Dial · " + juce::String(attrIdx + 1) + " / 9"),
                sdCard.toNearestInt().removeFromTop(20), juce::Justification::centred, false);
 
     // Length / Page / Follow bar frame

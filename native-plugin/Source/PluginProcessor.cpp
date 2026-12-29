@@ -23,7 +23,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout NovationNocturnProcessor::cr
     const auto initTracks = createInitialTracks();
     for (int t = 0; t < 8; ++t)
     {
-        for (int a = 0; a < 8; ++a)
+        for (int a = 0; a < 9; ++a)
         {
             const juce::String id = "t" + juce::String(t) + "_" + attrs[static_cast<size_t>(a)].id;
             const juce::String name = "K" + juce::String(t + 1) + " " + attrs[static_cast<size_t>(a)].label;
@@ -207,7 +207,7 @@ void NovationNocturnProcessor::pushLog(bool isInbound,
 
     const int ch = (channelOverride > 0)
         ? channelOverride
-        : (!isInbound ? chase.midiOutChannel : (ctrl && ctrl->midiChannel > 0 ? ctrl->midiChannel : chase.midiOutChannel));
+        : (!isInbound ? chase.midiOutChannel : (ctrl && ctrl->midiChannel >= 0 ? (ctrl->midiChannel + 1) : chase.midiOutChannel));
 
     const int midiNum = (overrideCcNum >= 0) ? overrideCcNum
                       : (ctrl && ctrl->midiNum >= 0 ? ctrl->midiNum
@@ -314,7 +314,7 @@ void NovationNocturnProcessor::syncHardwareLeds(bool logSummary, int pageOverrid
             if (track.steps[static_cast<size_t>(pageOffset + s)])
                 msgs.emplace_back(protocol::kButtonOutBase + s, chase.ledOnValue);
         }
-        const int dialLed = static_cast<int>(std::round((attrIdx / 7.0) * 127.0));
+        const int dialLed = static_cast<int>(std::round((attrIdx / 8.0) * 127.0));
         msgs.emplace_back(protocol::kSpeedDialOut, dialLed);
     }
 
@@ -430,7 +430,7 @@ void NovationNocturnProcessor::timerCallback()
             if (chase.beatRingPulse && (ev.globalStep % 4 == 0))
             {
                 const bool isDownbeat = (ev.globalStep % 16 == 0);
-                const int baseDialLed = static_cast<int>(std::round((sequencer_.getSelectedAttrIndex() / 7.0) * 127.0));
+                const int baseDialLed = static_cast<int>(std::round((sequencer_.getSelectedAttrIndex() / 8.0) * 127.0));
                 const int pulseTarget = isDownbeat
                     ? (baseDialLed > 96 ? 0 : 127)
                     : (baseDialLed > 82 ? std::max(0, baseDialLed - 44) : std::min(127, baseDialLed + 44));
@@ -464,7 +464,7 @@ void NovationNocturnProcessor::timerCallback()
         if (dialRestoreDeadlineMs_ > 0 && nowMs >= dialRestoreDeadlineMs_)
         {
             dialRestoreDeadlineMs_ = 0;
-            const int baseDialLed = static_cast<int>(std::round((sequencer_.getSelectedAttrIndex() / 7.0) * 127.0));
+            const int baseDialLed = static_cast<int>(std::round((sequencer_.getSelectedAttrIndex() / 8.0) * 127.0));
             sendMidiCcBoth(chase.midiOutChannel, protocol::kSpeedDialOut, baseDialLed);
         }
     }
@@ -588,9 +588,9 @@ void NovationNocturnProcessor::handleSpeedDialSequencerChange(int nextVal, int d
         return;
     }
 
-    const int nextIdx = juce::jlimit(0, 7, static_cast<int>(std::round((virtualSpeedDial_ / 127.0) * 7.0)));
+    const int nextIdx = juce::jlimit(0, 8, static_cast<int>(std::round((virtualSpeedDial_ / 127.0) * 8.0)));
     pushLog(true, ctrl, "speedDial", virtualSpeedDial_, delta);
-    const int dialLed = static_cast<int>(std::round((nextIdx / 7.0) * 127.0));
+    const int dialLed = static_cast<int>(std::round((nextIdx / 8.0) * 127.0));
     sendAndLogMidiOut(protocol::kSpeedDialOut, dialLed, "speedDial LED", ctrl);
 
     if (nextIdx != sequencer_.getSelectedAttrIndex())
@@ -628,7 +628,7 @@ void NovationNocturnProcessor::handleSelectAttrIndex(int idx)
     sequencer_.setSelectedAttrIndex(idx);
     if (sequencer_.isShiftActive())
         sequencer_.setShiftActive(false);
-    const int dialLed = static_cast<int>(std::round((juce::jlimit(0, 7, idx) / 7.0) * 127.0));
+    const int dialLed = static_cast<int>(std::round((juce::jlimit(0, 8, idx) / 8.0) * 127.0));
     sendAndLogMidiOut(protocol::kSpeedDialOut, dialLed, "speedDial LED",
                       NocturnMappingEngine::findControl(expandedControls_, "speedDial"));
     syncHardwareLeds(true, -1, 0);
@@ -750,10 +750,24 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
         sequencer_.setChaseSettings(chase);
     }
 
-    // 1. K1-K8 Encoders (CC 64..71)
-    if (ccNum >= protocol::kKnobInBase && ccNum < protocol::kKnobInBase + 8)
+    // Allow remapped DAW profile CC numbers (e.g. MASCHINE CC 14-21 / BITWIG CC 20-27) to drive controls directly
+    int effectiveCc = ccNum;
+    if (dawProfile_ != DawProfile::Default)
     {
-        const int idx = ccNum - protocol::kKnobInBase;
+        for (const auto& ctrl : expandedControls_)
+        {
+            if (ctrl.midiKind == "Cc" && ctrl.midiNum == ccNum && ctrl.ctrlInNum >= 0)
+            {
+                effectiveCc = ctrl.ctrlInNum;
+                break;
+            }
+        }
+    }
+
+    // 1. K1-K8 Encoders (CC 64..71 or active DAW profile CC range)
+    if (effectiveCc >= protocol::kKnobInBase && effectiveCc < protocol::kKnobInBase + 8)
+    {
+        const int idx = effectiveCc - protocol::kKnobInBase;
         const auto attr = static_cast<KnobAttribute>(sequencer_.getSelectedAttrIndex());
         sequencer_.setKnobParam(idx, attr, value);
         const auto* ctrl = NocturnMappingEngine::findControl(expandedControls_, "knob" + juce::String(idx));
@@ -767,10 +781,10 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
         return;
     }
 
-    // 2. K1-K8 Touch sensors (CC 95..102)
-    if (ccNum >= protocol::kKnobTouchBase && ccNum < protocol::kKnobTouchBase + 8)
+    // 2. K1-K8 Touch sensors (CC 95..102 or active DAW profile CC range)
+    if (effectiveCc >= protocol::kKnobTouchBase && effectiveCc < protocol::kKnobTouchBase + 8)
     {
-        const int idx = ccNum - protocol::kKnobTouchBase;
+        const int idx = effectiveCc - protocol::kKnobTouchBase;
         if (value >= 64 && sequencer_.getSelectedSample() != idx)
         {
             sequencer_.setSelectedSample(idx);
@@ -783,9 +797,9 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
     }
 
     // 3. 16 Buttons B1-B16 (CC 112..127)
-    if (ccNum >= protocol::kButtonInBase && ccNum < protocol::kButtonInBase + 16)
+    if (effectiveCc >= protocol::kButtonInBase && effectiveCc < protocol::kButtonInBase + 16)
     {
-        const int localBtn = ccNum - protocol::kButtonInBase;
+        const int localBtn = effectiveCc - protocol::kButtonInBase;
         if (sequencer_.isShiftActive())
         {
             shiftActionUsed_ = true;
@@ -811,8 +825,8 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
         return;
     }
 
-    // 4. Speed Dial Encoder (CC 74)
-    if (ccNum == protocol::kSpeedDialIn)
+    // 4. Speed Dial Encoder (CC 74 or active DAW profile CC)
+    if (effectiveCc == protocol::kSpeedDialIn)
     {
         virtualSpeedDial_ = value;
         const auto* ctrl = NocturnMappingEngine::findControl(expandedControls_, "speedDial");
@@ -826,24 +840,35 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
             return;
         }
 
-        const int attrIdx = juce::jlimit(0, 7, static_cast<int>(std::floor((value / 128.0) * 8.0)));
+        const int attrIdx = juce::jlimit(0, 8, static_cast<int>(std::floor((value / 128.0) * 9.0)));
         const bool changed = attrIdx != sequencer_.getSelectedAttrIndex();
         sequencer_.setSelectedAttrIndex(attrIdx);
         pushLog(true, ctrl, "speedDial", value, 0, ccNum, channelOneBased);
-        const int dialLed = static_cast<int>(std::round((attrIdx / 7.0) * 127.0));
+        const int dialLed = static_cast<int>(std::round((attrIdx / 8.0) * 127.0));
         sendAndLogMidiOut(protocol::kSpeedDialOut, dialLed, "speedDial LED", ctrl);
         if (changed) syncHardwareLeds(true);
         return;
     }
 
-    // 5. Speed Dial Push Button (CC 81) — Quick tap: Play/Stop · Hold: SHIFT
-    if (ccNum == protocol::kSpeedDialButtonIn)
+    // 5. Speed Dial Push Button (CC 81 or active DAW profile CC) — Quick tap: Play/Stop · Hold: SHIFT
+    if (effectiveCc == protocol::kSpeedDialButtonIn)
     {
         handleSequencerSpeedDialButton(value >= 64);
         return;
     }
 
-    // 6. Crossfader 8-bit sequence [72, 73]
+    // 6. Crossfader 8-bit sequence [72, 73] (or active DAW profile crossfader CC)
+    if (dawProfile_ != DawProfile::Default)
+    {
+        if (const auto* xfCtrl = NocturnMappingEngine::findControl(expandedControls_, "xfader"))
+        {
+            if (xfCtrl->midiKind == "Cc" && xfCtrl->midiNum == ccNum)
+            {
+                handleXfaderChange(value * 2);
+                return;
+            }
+        }
+    }
     if (ccNum == protocol::kXfaderCoarseIn)
     {
         xfaderCoarse_ = value;
@@ -863,7 +888,7 @@ void NovationNocturnProcessor::setVirtualKnob(int idx, int val, int delta)
     const auto* ctrl = NocturnMappingEngine::findControl(expandedControls_, "knob" + juce::String(idx));
     pushLog(true, ctrl, "knob" + juce::String(idx), val, delta);
     if (activeTab_.load() == ActiveTab::Controller && ctrl && ctrl->midiNum >= 0)
-        sendMidiCcBoth(ctrl->midiChannel > 0 ? ctrl->midiChannel : sequencer_.getChaseSettings().midiOutChannel,
+        sendMidiCcBoth(ctrl->midiChannel >= 0 ? (ctrl->midiChannel + 1) : sequencer_.getChaseSettings().midiOutChannel,
                        ctrl->midiNum, val);
 }
 
@@ -929,6 +954,7 @@ bool NovationNocturnProcessor::isMidiMode() const
 void NovationNocturnProcessor::selectConfigPreset(PresetKey key)
 {
     presetKey_ = key;
+    dawProfile_ = DawProfile::Default;
     configJson_ = NocturnMappingEngine::getPresetJson(key);
     juce::var parsed;
     std::vector<ExpandedControl> ctrls;
@@ -941,6 +967,40 @@ void NovationNocturnProcessor::selectConfigPreset(PresetKey key)
     }
     const auto meta = NocturnMappingEngine::getPresetMeta(key);
     plistSettings_.configPath = juce::String("/path/to/bin/autocrap/config/") + meta.filename;
+}
+
+void NovationNocturnProcessor::selectDawProfile(DawProfile profile)
+{
+    if (profile == DawProfile::Default)
+    {
+        selectConfigPreset(PresetKey::NocturnMidi);
+        return;
+    }
+
+    dawProfile_ = profile;
+    presetKey_ = PresetKey::NocturnMidi;
+    configJson_ = NocturnMappingEngine::getDawProfileJson(profile);
+
+    juce::var parsed;
+    std::vector<ExpandedControl> ctrls;
+    juce::String err;
+    if (NocturnMappingEngine::parseConfig(configJson_, parsed, ctrls, err))
+    {
+        configVar_ = parsed;
+        expandedControls_ = std::move(ctrls);
+        configError_.clear();
+    }
+
+    const auto meta = NocturnMappingEngine::getDawProfileMeta(profile);
+    plistSettings_.configPath = juce::String("/path/to/bin/autocrap/config/") + meta.filename;
+
+    auto chase = sequencer_.getChaseSettings();
+    chase.midiOutChannel = meta.defaultChannelOneIdx;
+    chase.autoDetectChannel = false;
+    sequencer_.setChaseSettings(chase);
+
+    syncHardwareLeds(true);
+    setMidiNotice("Loaded " + juce::String(meta.label) + " DAW profile (" + meta.filename + "): " + meta.summary);
 }
 
 void NovationNocturnProcessor::updateConfigJson(const juce::String& rawJson)
@@ -1036,6 +1096,7 @@ void NovationNocturnProcessor::getStateInformation(juce::MemoryBlock& destData)
     root->setProperty("version", NOCTURN_APP_VERSION);
     root->setProperty("sequencer", sequencer_.toStateVar());
     root->setProperty("presetKey", static_cast<int>(presetKey_));
+    root->setProperty("dawProfile", static_cast<int>(dawProfile_));
     root->setProperty("configJson", configJson_);
     root->setProperty("syncToHost", syncToHost_.load());
 
@@ -1056,6 +1117,8 @@ void NovationNocturnProcessor::setStateInformation(const void* data, int sizeInB
         sequencer_.fromStateVar(root->getProperty("sequencer"));
     if (root->hasProperty("presetKey"))
         presetKey_ = static_cast<PresetKey>(juce::jlimit(0, 2, static_cast<int>(root->getProperty("presetKey"))));
+    if (root->hasProperty("dawProfile"))
+        dawProfile_ = static_cast<DawProfile>(juce::jlimit(0, 2, static_cast<int>(root->getProperty("dawProfile"))));
     if (root->hasProperty("configJson"))
         updateConfigJson(root->getProperty("configJson").toString());
     if (root->hasProperty("syncToHost"))

@@ -193,9 +193,15 @@ void NovationNocturnEditor::paint(juce::Graphics& g)
 
     // Amber slider accent icon next to brand
     g.setColour(theme::kAmber400);
-    g.fillRoundedRectangle(24.0f, 22.0f, 2.5f, 16.0f, 1.2f);
-    g.fillRoundedRectangle(29.0f, 26.0f, 2.5f, 12.0f, 1.2f);
-    g.fillRoundedRectangle(34.0f, 19.0f, 2.5f, 19.0f, 1.2f);
+    g.fillRoundedRectangle(18.0f, 22.0f, 2.5f, 16.0f, 1.2f);
+    g.fillRoundedRectangle(23.0f, 26.0f, 2.5f, 12.0f, 1.2f);
+    g.fillRoundedRectangle(28.0f, 19.0f, 2.5f, 19.0f, 1.2f);
+
+    // Version badge right after NOCTURN.sequencer title in top bar
+    g.setColour(theme::kAmber300);
+    g.setFont(theme::monoFont(11.0f, true));
+    g.drawText("v" NOCTURN_APP_VERSION, brandBtn_.getRight() + 2, 14, 72, 32,
+               juce::Justification::centredLeft, false);
 
     // Active tab amber bottom indicator
     const int activeIdx = static_cast<int>(proc_.getActiveTab());
@@ -220,7 +226,7 @@ void NovationNocturnEditor::paint(juce::Graphics& g)
     g.drawHorizontalLine(fy, 0.0f, static_cast<float>(getWidth()));
     g.setColour(theme::kZinc500);
     g.setFont(theme::uiFont(11.0f));
-    g.drawText("Novation Nocturn Autocrap Step Sequencer · v" NOCTURN_APP_VERSION " (VST3 / AU)",
+    g.drawText("NOCTURN.sequencer · v" NOCTURN_APP_VERSION " (VST3 / AU)",
                20, fy, 420, 32, juce::Justification::centredLeft, false);
     g.drawText("Spacebar to play/stop · Hold CC 81 for SHIFT · MIDI Out Ch " +
                juce::String(proc_.getSequencer().getChaseSettings().midiOutChannel),
@@ -231,15 +237,18 @@ void NovationNocturnEditor::resized()
 {
     const int w = getWidth();
 
-    // Header controls
-    brandBtn_.setBounds(40, 14, 152, 32);
+    // Header controls (brand + version on left, centered nav with overlap guard)
+    brandBtn_.setBounds(34, 14, 152, 32);
+    const int brandZoneEnd = brandBtn_.getRight() + 74;
 
-    const int navTotalW = 5 * 88;
-    int nx = (w - navTotalW) / 2;
+    const int navItemW = 78;
+    const int navGap = 4;
+    const int navTotalW = 5 * navItemW + 4 * navGap;
+    int nx = std::max(brandZoneEnd + 12, (w - navTotalW) / 2);
     for (int i = 0; i < 5; ++i)
     {
-        navBtns_[static_cast<size_t>(i)].setBounds(nx, 14, 84, 32);
-        nx += 88;
+        navBtns_[static_cast<size_t>(i)].setBounds(nx, 14, navItemW, 32);
+        nx += navItemW + navGap;
     }
 
     connectMidiBtn_.setBounds(w - 144, 14, 124, 32);

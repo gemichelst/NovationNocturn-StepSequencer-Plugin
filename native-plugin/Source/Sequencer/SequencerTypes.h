@@ -12,6 +12,7 @@ namespace nocturn
 enum class KnobAttribute
 {
     Volume = 0,
+    Pitch,
     Attack,
     Decay,
     Sustain,
@@ -33,7 +34,7 @@ struct KnobAttributeMeta
     juce::String  formatValue(int midiVal) const;
 };
 
-const std::array<KnobAttributeMeta, 8>& getKnobAttributes();
+const std::array<KnobAttributeMeta, 9>& getKnobAttributes();
 
 enum class SynthVoiceKind
 {
@@ -81,7 +82,8 @@ inline StepLength normalizeStepLength(int v) noexcept
 
 struct SampleParams
 {
-    std::array<int, 8> values { 112, 0, 44, 0, 28, 118, 6, 0 };
+    // VOL, PCH (64 = 0 st), ATK, DEC, SUS, REL, FLT, REV, DLY
+    std::array<int, 9> values { 112, 64, 0, 44, 0, 28, 118, 6, 0 };
 
     int get(KnobAttribute attr) const noexcept { return values[static_cast<size_t>(attr)]; }
     void set(KnobAttribute attr, int v) noexcept { values[static_cast<size_t>(attr)] = protocol::clampMidi7(v); }
@@ -171,6 +173,13 @@ enum class PresetKey
     NocturnOscRaw
 };
 
+enum class DawProfile
+{
+    Default = 0,
+    Maschine,
+    Bitwig
+};
+
 struct ExpandedControl
 {
     juce::String     id;
@@ -230,6 +239,18 @@ inline double midiToCutoffHz(int val) noexcept
 {
     const double norm = static_cast<double>(protocol::clampMidi7(val)) / 127.0;
     return 80.0 * std::pow(18000.0 / 80.0, norm);
+}
+
+inline double midiToPitchSemitones(int val) noexcept
+{
+    const int c = protocol::clampMidi7(val);
+    return (c <= 64) ? (static_cast<double>(c - 64) * 12.0 / 64.0)
+                     : (static_cast<double>(c - 64) * 12.0 / 63.0);
+}
+
+inline double midiToPitchRatio(int val) noexcept
+{
+    return std::pow(2.0, midiToPitchSemitones(val) / 12.0);
 }
 
 inline juce::String formatHexByte(int n)
