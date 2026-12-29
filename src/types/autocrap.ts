@@ -89,6 +89,10 @@ export interface DaemonLogFile {
 
 export interface PlistSettings {
   userName: string;
+  basePath: string;
+  vst3Path: string;
+  auPath: string;
+  standalonePath: string;
   binPath: string;
   stdoutPath: string;
   stderrPath: string;

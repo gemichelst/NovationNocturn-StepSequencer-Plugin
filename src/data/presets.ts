@@ -289,13 +289,23 @@ export const PRESET_CONFIGS: Record<PresetKey, { label: string; filename: string
   },
 };
 
+export const MACOS_DOWNLOAD_URLS = {
+  standalone: 'https://tools.doerd.de/NOCTURNsequencer/NOCTURNsequencer-STANDALONE_mac.zip',
+  vst3: 'https://tools.doerd.de/NOCTURNsequencer/NOCTURNsequencer-VST3.zip',
+  au: 'https://tools.doerd.de/NOCTURNsequencer/NOCTURNsequencer-AU.zip',
+} as const;
+
 export const INITIAL_PLIST_SETTINGS = {
-  userName: 'yourUsername',
-  binPath: '/path/to/bin/novationNocturn',
-  stdoutPath: '/path/to/logs/novationNocturn.log',
-  stderrPath: '/path/to/logs/novationNocturn-error.log',
-  label: 'com.doerd.novationnocturn',
+  userName: 'auto (current macOS user)',
+  basePath: '~/NOCTURN.sequencer',
+  vst3Path: '~/Library/Audio/Plug-Ins/VST3',
+  auPath: '~/Library/Audio/Plug-Ins/Components',
+  standalonePath: '/Applications',
+  binPath: '~/NOCTURN.sequencer/bin/NOCTURN.sequencer',
+  stdoutPath: '~/NOCTURN.sequencer/NOCTURN.sequencer.log',
+  stderrPath: '~/NOCTURN.sequencer/NOCTURN.sequencer-error.log',
+  label: 'com.doerd.nocturnsequencer',
   vendorId: 4661,
   productId: 10,
-  configPath: '/path/to/bin/autocrap/config/nocturn-midi.json',
+  configPath: '~/NOCTURN.sequencer/config/nocturn-midi.json',
 };

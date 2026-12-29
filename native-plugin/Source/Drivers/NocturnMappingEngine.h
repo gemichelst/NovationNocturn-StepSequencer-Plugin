@@ -58,7 +58,9 @@ public:
     static juce::StringArray generateStartupTrace(const juce::var& config,
                                                   const std::vector<ExpandedControl>& controls);
 
-    static juce::String generatePlistXml(const PlistSettings& settings);
+    static juce::String generatePlistXml(const PlistSettings& settings,
+                                         const juce::String& resolvedHome = {},
+                                         const juce::String& resolvedUser = {});
     static juce::String generateLauncherScript(const PlistSettings& settings);
 
     static const ExpandedControl* findControl(const std::vector<ExpandedControl>& controls,

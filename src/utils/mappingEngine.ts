@@ -94,31 +94,41 @@ export function getOscOutAddr(config: AutocrapConfig): string {
   return 'Osc' in config.interface ? config.interface.Osc.out_addr : '127.0.0.1:9901';
 }
 
-export function generatePlistXml(settings: PlistSettings): string {
+export function generatePlistXml(settings: PlistSettings, resolvedHome?: string, resolvedUser?: string): string {
   const esc = (s: string) =>
     s
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
 
+  const resolve = (p: string) =>
+    resolvedHome ? p.replace(/^~(?=\/|$)/, resolvedHome) : p;
+
+  const user = resolvedUser ?? (settings.userName.startsWith('auto') ? '__USER__' : settings.userName);
+  const bin = resolve(settings.binPath);
+  const out = resolve(settings.stdoutPath);
+  const err = resolve(settings.stderrPath);
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 \t<key>UserName</key>
-\t<string>${esc(settings.userName)}</string>
+\t<string>${esc(user)}</string>
 \t<key>StandardOutPath</key>
-\t<string>${esc(settings.stdoutPath)}</string>
+\t<string>${esc(out)}</string>
 \t<key>StandardErrorPath</key>
-\t<string>${esc(settings.stderrPath)}</string>
+\t<string>${esc(err)}</string>
 \t<key>Label</key>
 \t<string>${esc(settings.label)}</string>
 \t<key>Program</key>
-\t<string>${esc(settings.binPath)}</string>
+\t<string>${esc(bin)}</string>
 \t<key>ProgramArguments</key>
 \t<array>
-\t\t<string>${esc(settings.binPath)}</string>
+\t\t<string>${esc(bin)}</string>
 \t</array>
+\t<key>ThrottleInterval</key>
+\t<integer>10</integer>
 \t<key>LaunchEvents</key>
 \t<dict>
 \t\t<key>com.apple.iokit.matching</key>
@@ -137,39 +147,80 @@ export function generatePlistXml(settings: PlistSettings): string {
 \t\t</dict>
 \t</dict>
 </dict>
-</plist>`;
+</plist>
+`;
 }
 
 export function generateLauncherScript(settings: PlistSettings): string {
-  return `#!/bin/bash
-d=$( date '+%Y-%m-%d_%H%M%S' )
-binDir="$(dirname "${settings.binPath}")"
-logDir="$(dirname "${settings.stdoutPath}")"
-logFile="${settings.stdoutPath}"
-logFileE="${settings.stderrPath}"
-logFileD="$logDir/novationNocturn-$d.log"
-logFileCount=$( ls -1q "$logDir"/novationNocturn-20* 2>/dev/null | wc -l )
+  const expandBash = (p: string) => p.replace(/^~(?=\/|$)/, '$HOME');
+  const binPathBash = expandBash(settings.binPath);
+  const outPathBash = expandBash(settings.stdoutPath);
+  const errPathBash = expandBash(settings.stderrPath);
+  const cfgPathBash = expandBash(settings.configPath);
 
-function logger () {
-\tcurDate=$( date '+%Y-%m-%d_%H:%M:%S' )
-\techo "" >> "$logFile"
-\techo "$curDate   $1" >> "$logFile"
+  return `#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:\${PATH:-}"
+
+d="$(date '+%Y-%m-%d_%H%M%S')"
+binPath="${binPathBash}"
+binDir="$(dirname "$binPath")"
+logFile="${outPathBash}"
+logFileE="${errPathBash}"
+logDir="$(dirname "$logFile")"
+cfgFile="${cfgPathBash}"
+logFileD="$logDir/NOCTURN.sequencer-$d.log"
+
+mkdir -p "$logDir" "$(dirname "$logFileE")"
+
+logger() {
+\tlocal curDate
+\tcurDate="$(date '+%Y-%m-%d_%H:%M:%S')"
+\tprintf '\\n%s   %s\\n' "$curDate" "$1" >> "$logFile"
 }
 
-if [[ $logFileCount -ge 10 ]]
-then
+logFileCount="$(find "$logDir" -maxdepth 1 -type f -name 'NOCTURN.sequencer-20*.log' 2>/dev/null | wc -l | tr -d ' ')"
+
+if [[ "$logFileCount" -ge 10 ]]; then
 \tlogger "found $logFileCount datelog files > deleting"
-\trm -f "$logDir"/novationNocturn-20*.log
+\tfind "$logDir" -maxdepth 1 -type f -name 'NOCTURN.sequencer-20*.log' -delete
 \tlogger "deleted $logFileCount datelog files"
-\trm -f "$logFileE"
-\ttouch "$logFileE"
+\t: > "$logFileE"
 \tlogger "reset errorlog file"
 fi
 
-touch "$logFileD"
-logger "created datelog file"
+: > "$logFileD"
+logger "created datelog file ($logFileD)"
 
-"$binDir/autocrap/autocrap" -c "${settings.configPath}"
+# Locate autocrap binary in standard locations
+AUTOCRAP_BIN=""
+for candidate in \\
+\t"$binDir/autocrap/autocrap" \\
+\t"$binDir/autocrap" \\
+\t"/opt/homebrew/bin/autocrap" \\
+\t"/usr/local/bin/autocrap" \\
+\t"$(command -v autocrap 2>/dev/null || true)"; do
+\tif [[ -n "$candidate" && -x "$candidate" ]]; then
+\t\tAUTOCRAP_BIN="$candidate"
+\t\tbreak
+\tfi
+done
+
+if [[ -z "$AUTOCRAP_BIN" ]]; then
+\tlogger "ERROR: autocrap binary not found. Place autocrap in $binDir/autocrap or install it into /opt/homebrew/bin or /usr/local/bin."
+\techo "ERROR: autocrap binary not found." >> "$logFileE"
+\texit 1
+fi
+
+if [[ ! -f "$cfgFile" ]]; then
+\tlogger "ERROR: config file not found at $cfgFile"
+\techo "ERROR: config file not found at $cfgFile" >> "$logFileE"
+\texit 1
+fi
+
+logger "exec $AUTOCRAP_BIN -c $cfgFile"
+exec "$AUTOCRAP_BIN" -c "$cfgFile" >> "$logFileD" 2>> "$logFileE"
 `;
 }
 

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UserName</key>
+	<string>__USER__</string>
+	<key>StandardOutPath</key>
+	<string>__HOME__/NOCTURN.sequencer/NOCTURN.sequencer.log</string>
+	<key>StandardErrorPath</key>
+	<string>__HOME__/NOCTURN.sequencer/NOCTURN.sequencer-error.log</string>
+	<key>Label</key>
+	<string>com.doerd.nocturnsequencer</string>
+	<key>Program</key>
+	<string>__HOME__/NOCTURN.sequencer/bin/NOCTURN.sequencer</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>__HOME__/NOCTURN.sequencer/bin/NOCTURN.sequencer</string>
+	</array>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<key>LaunchEvents</key>
+	<dict>
+		<key>com.apple.iokit.matching</key>
+		<dict>
+			<key>com.apple.device-attach</key>
+			<dict>
+				<key>idVendor</key>
+				<integer>4661</integer>
+				<key>idProduct</key>
+				<integer>10</integer>
+				<key>IOProviderClass</key>
+				<string>IOUSBDevice</string>
+				<key>IOMatchLaunchStream</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+</dict>
+</plist>

@@ -46,7 +46,7 @@ import { AboutModal } from './components/AboutModal';
 
 type TabKey = 'sequencer' | 'controller' | 'config' | 'daemon' | 'help';
 
-const APP_VERSION = '1.7.0.0';
+const APP_VERSION = '1.8.0.0';
 const SAVED_PATTERNS_KEY = 'nocturn_saved_patterns_v1';
 const CHASE_SETTINGS_KEY = 'nocturn_led_chase_v2';
 const MAX_LOGS = 48;
@@ -180,7 +180,7 @@ export const App: React.FC = () => {
   const pendingLogsRef = useRef<SignalLogEntry[]>([]);
   const logFlushTimerRef = useRef<number | null>(null);
 
-  const [plistSettings, setPlistSettings] = useState<PlistSettings>(INITIAL_PLIST_SETTINGS);
+  const [plistSettings] = useState<PlistSettings>(INITIAL_PLIST_SETTINGS);
 
   // Web MIDI API state
   const [midiSupported] = useState<boolean>(
@@ -1368,10 +1368,6 @@ export const App: React.FC = () => {
     setConfig(nextConfig);
     setConfigJson(JSON.stringify(nextConfig, null, 2));
     setConfigError(null);
-    setPlistSettings((prev) => ({
-      ...prev,
-      configPath: `/path/to/bin/autocrap/config/${PRESET_CONFIGS[key].filename}`,
-    }));
   }, []);
 
   const handleConfigJsonChange = useCallback((raw: string) => {
@@ -1855,7 +1851,7 @@ export const App: React.FC = () => {
         )}
 
         {activeTab === 'daemon' && (
-          <LaunchDaemonTab settings={plistSettings} onChange={setPlistSettings} />
+          <LaunchDaemonTab settings={plistSettings} version={APP_VERSION} />
         )}
 
         {activeTab === 'help' && (

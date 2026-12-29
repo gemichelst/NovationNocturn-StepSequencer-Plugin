@@ -965,8 +965,7 @@ void NovationNocturnProcessor::selectConfigPreset(PresetKey key)
         expandedControls_ = std::move(ctrls);
         configError_.clear();
     }
-    const auto meta = NocturnMappingEngine::getPresetMeta(key);
-    plistSettings_.configPath = juce::String("/path/to/bin/autocrap/config/") + meta.filename;
+    (void)NocturnMappingEngine::getPresetMeta(key);
 }
 
 void NovationNocturnProcessor::selectDawProfile(DawProfile profile)
@@ -992,7 +991,6 @@ void NovationNocturnProcessor::selectDawProfile(DawProfile profile)
     }
 
     const auto meta = NocturnMappingEngine::getDawProfileMeta(profile);
-    plistSettings_.configPath = juce::String("/path/to/bin/autocrap/config/") + meta.filename;
 
     auto chase = sequencer_.getChaseSettings();
     chase.midiOutChannel = meta.defaultChannelOneIdx;

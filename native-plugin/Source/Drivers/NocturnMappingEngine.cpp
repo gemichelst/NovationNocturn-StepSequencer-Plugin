@@ -766,18 +766,37 @@ static juce::String xmlEsc(const juce::String& s)
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 }
 
-juce::String NocturnMappingEngine::generatePlistXml(const PlistSettings& settings)
+juce::String NocturnMappingEngine::generatePlistXml(const PlistSettings& settings,
+                                                    const juce::String& resolvedHome,
+                                                    const juce::String& resolvedUser)
 {
+    auto resolve = [&resolvedHome](const juce::String& p) -> juce::String
+    {
+        if (resolvedHome.isNotEmpty() && p.startsWith("~/"))
+            return resolvedHome + p.substring(1);
+        if (resolvedHome.isNotEmpty() && p == "~")
+            return resolvedHome;
+        return p;
+    };
+
+    const juce::String user = resolvedUser.isNotEmpty()
+        ? resolvedUser
+        : (settings.userName.startsWith("auto") ? juce::String("__USER__") : settings.userName);
+    const juce::String bin = resolve(settings.binPath);
+    const juce::String out = resolve(settings.stdoutPath);
+    const juce::String err = resolve(settings.stderrPath);
+
     return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
            "<plist version=\"1.0\">\n"
            "<dict>\n"
-           "\t<key>UserName</key>\n\t<string>" + xmlEsc(settings.userName) + "</string>\n"
-           "\t<key>StandardOutPath</key>\n\t<string>" + xmlEsc(settings.stdoutPath) + "</string>\n"
-           "\t<key>StandardErrorPath</key>\n\t<string>" + xmlEsc(settings.stderrPath) + "</string>\n"
+           "\t<key>UserName</key>\n\t<string>" + xmlEsc(user) + "</string>\n"
+           "\t<key>StandardOutPath</key>\n\t<string>" + xmlEsc(out) + "</string>\n"
+           "\t<key>StandardErrorPath</key>\n\t<string>" + xmlEsc(err) + "</string>\n"
            "\t<key>Label</key>\n\t<string>" + xmlEsc(settings.label) + "</string>\n"
-           "\t<key>Program</key>\n\t<string>" + xmlEsc(settings.binPath) + "</string>\n"
-           "\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>" + xmlEsc(settings.binPath) + "</string>\n\t</array>\n"
+           "\t<key>Program</key>\n\t<string>" + xmlEsc(bin) + "</string>\n"
+           "\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>" + xmlEsc(bin) + "</string>\n\t</array>\n"
+           "\t<key>ThrottleInterval</key>\n\t<integer>10</integer>\n"
            "\t<key>LaunchEvents</key>\n\t<dict>\n"
            "\t\t<key>com.apple.iokit.matching</key>\n\t\t<dict>\n"
            "\t\t\t<key>com.apple.device-attach</key>\n\t\t\t<dict>\n"
@@ -785,36 +804,76 @@ juce::String NocturnMappingEngine::generatePlistXml(const PlistSettings& setting
            "\t\t\t\t<key>idProduct</key>\n\t\t\t\t<integer>" + juce::String(settings.productId) + "</integer>\n"
            "\t\t\t\t<key>IOProviderClass</key>\n\t\t\t\t<string>IOUSBDevice</string>\n"
            "\t\t\t\t<key>IOMatchLaunchStream</key>\n\t\t\t\t<true/>\n"
-           "\t\t\t</dict>\n\t\t</dict>\n\t</dict>\n</dict>\n</plist>";
+           "\t\t\t</dict>\n\t\t</dict>\n\t</dict>\n</dict>\n</plist>\n";
 }
 
 juce::String NocturnMappingEngine::generateLauncherScript(const PlistSettings& settings)
 {
-    return "#!/bin/bash\n"
-           "d=$( date '+%Y-%m-%d_%H%M%S' )\n"
-           "binDir=\"$(dirname \"" + settings.binPath + "\")\"\n"
-           "logDir=\"$(dirname \"" + settings.stdoutPath + "\")\"\n"
-           "logFile=\"" + settings.stdoutPath + "\"\n"
-           "logFileE=\"" + settings.stderrPath + "\"\n"
-           "logFileD=\"$logDir/novationNocturn-$d.log\"\n"
-           "logFileCount=$( ls -1q \"$logDir\"/novationNocturn-20* 2>/dev/null | wc -l )\n\n"
-           "function logger () {\n"
-           "\tcurDate=$( date '+%Y-%m-%d_%H:%M:%S' )\n"
-           "\techo \"\" >> \"$logFile\"\n"
-           "\techo \"$curDate   $1\" >> \"$logFile\"\n"
+    auto expandBash = [](const juce::String& p) -> juce::String
+    {
+        if (p.startsWith("~/"))
+            return "$HOME" + p.substring(1);
+        if (p == "~")
+            return "$HOME";
+        return p;
+    };
+
+    const juce::String binPathBash = expandBash(settings.binPath);
+    const juce::String outPathBash = expandBash(settings.stdoutPath);
+    const juce::String errPathBash = expandBash(settings.stderrPath);
+    const juce::String cfgPathBash = expandBash(settings.configPath);
+
+    return "#!/usr/bin/env bash\n"
+           "set -euo pipefail\n\n"
+           "export PATH=\"/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}\"\n\n"
+           "d=\"$(date '+%Y-%m-%d_%H%M%S')\"\n"
+           "binPath=\"" + binPathBash + "\"\n"
+           "binDir=\"$(dirname \"$binPath\")\"\n"
+           "logFile=\"" + outPathBash + "\"\n"
+           "logFileE=\"" + errPathBash + "\"\n"
+           "logDir=\"$(dirname \"$logFile\")\"\n"
+           "cfgFile=\"" + cfgPathBash + "\"\n"
+           "logFileD=\"$logDir/NOCTURN.sequencer-$d.log\"\n\n"
+           "mkdir -p \"$logDir\" \"$(dirname \"$logFileE\")\"\n\n"
+           "logger() {\n"
+           "\tlocal curDate\n"
+           "\tcurDate=\"$(date '+%Y-%m-%d_%H:%M:%S')\"\n"
+           "\tprintf '\\n%s   %s\\n' \"$curDate\" \"$1\" >> \"$logFile\"\n"
            "}\n\n"
-           "if [[ $logFileCount -ge 10 ]]\n"
-           "then\n"
+           "logFileCount=\"$(find \"$logDir\" -maxdepth 1 -type f -name 'NOCTURN.sequencer-20*.log' 2>/dev/null | wc -l | tr -d ' ')\"\n\n"
+           "if [[ \"$logFileCount\" -ge 10 ]]; then\n"
            "\tlogger \"found $logFileCount datelog files > deleting\"\n"
-           "\trm -f \"$logDir\"/novationNocturn-20*.log\n"
+           "\tfind \"$logDir\" -maxdepth 1 -type f -name 'NOCTURN.sequencer-20*.log' -delete\n"
            "\tlogger \"deleted $logFileCount datelog files\"\n"
-           "\trm -f \"$logFileE\"\n"
-           "\ttouch \"$logFileE\"\n"
+           "\t: > \"$logFileE\"\n"
            "\tlogger \"reset errorlog file\"\n"
            "fi\n\n"
-           "touch \"$logFileD\"\n"
-           "logger \"created datelog file\"\n\n"
-           "\"$binDir/autocrap/autocrap\" -c \"" + settings.configPath + "\"\n";
+           ": > \"$logFileD\"\n"
+           "logger \"created datelog file ($logFileD)\"\n\n"
+           "AUTOCRAP_BIN=\"\"\n"
+           "for candidate in \\\n"
+           "\t\"$binDir/autocrap/autocrap\" \\\n"
+           "\t\"$binDir/autocrap\" \\\n"
+           "\t\"/opt/homebrew/bin/autocrap\" \\\n"
+           "\t\"/usr/local/bin/autocrap\" \\\n"
+           "\t\"$(command -v autocrap 2>/dev/null || true)\"; do\n"
+           "\tif [[ -n \"$candidate\" && -x \"$candidate\" ]]; then\n"
+           "\t\tAUTOCRAP_BIN=\"$candidate\"\n"
+           "\t\tbreak\n"
+           "\tfi\n"
+           "done\n\n"
+           "if [[ -z \"$AUTOCRAP_BIN\" ]]; then\n"
+           "\tlogger \"ERROR: autocrap binary not found. Place autocrap in $binDir/autocrap or install it into /opt/homebrew/bin or /usr/local/bin.\"\n"
+           "\techo \"ERROR: autocrap binary not found.\" >> \"$logFileE\"\n"
+           "\texit 1\n"
+           "fi\n\n"
+           "if [[ ! -f \"$cfgFile\" ]]; then\n"
+           "\tlogger \"ERROR: config file not found at $cfgFile\"\n"
+           "\techo \"ERROR: config file not found at $cfgFile\" >> \"$logFileE\"\n"
+           "\texit 1\n"
+           "fi\n\n"
+           "logger \"exec $AUTOCRAP_BIN -c $cfgFile\"\n"
+           "exec \"$AUTOCRAP_BIN\" -c \"$cfgFile\" >> \"$logFileD\" 2>> \"$logFileE\"\n";
 }
 
 const ExpandedControl* NocturnMappingEngine::findControl(const std::vector<ExpandedControl>& controls,

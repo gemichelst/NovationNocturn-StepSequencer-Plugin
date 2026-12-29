@@ -1,4 +1,12 @@
-// Zero-dependency CRC32 STORE ZIP builder for exporting /native-plugin/ source archive.
+// Zero-dependency CRC32 STORE ZIP builder with Unix permission support
+// for exporting /native-plugin/, LaunchDaemon bundle, and macOS installer archives.
+
+import type { PlistSettings } from '../types/autocrap';
+import {
+  type ArchiveEntry,
+  buildLaunchDaemonEntries,
+  buildMacInstallerEntries,
+} from './macInstaller';
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -20,17 +28,22 @@ function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-export function buildZipBlob(files: Array<{ path: string; content: string }>): Blob {
+export function buildZipBlob(files: ArchiveEntry[]): Blob {
   const enc = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
   let offset = 0;
 
   for (const file of files) {
-    const nameBytes = enc.encode(file.path.replace(/^\/+/, ''));
+    const cleanName = file.path.replace(/^\/+/, '');
+    const nameBytes = enc.encode(cleanName);
     const dataBytes = enc.encode(file.content);
     const sum = crc32(dataBytes);
     const size = dataBytes.length;
+
+    // Unix external file attributes: preserve +x for scripts/binaries on macOS/Linux
+    const unixMode = file.executable ? 0o100755 : 0o100644;
+    const extAttrs = (unixMode << 16) >>> 0;
 
     // Local file header (30 bytes + name)
     const lh = new Uint8Array(30 + nameBytes.length);
@@ -54,7 +67,7 @@ export function buildZipBlob(files: Array<{ path: string; content: string }>): B
     const ch = new Uint8Array(46 + nameBytes.length);
     const cv = new DataView(ch.buffer);
     cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
+    cv.setUint16(4, 0x0314, true); // version made by: Unix (3) + ZIP 2.0 (20)
     cv.setUint16(6, 20, true);
     cv.setUint16(8, 0, true);
     cv.setUint16(10, 0, true);
@@ -68,7 +81,7 @@ export function buildZipBlob(files: Array<{ path: string; content: string }>): B
     cv.setUint16(32, 0, true);
     cv.setUint16(34, 0, true);
     cv.setUint16(36, 0, true);
-    cv.setUint32(38, 0, true);
+    cv.setUint32(38, extAttrs, true); // Unix permissions
     cv.setUint32(42, offset, true);
     ch.set(nameBytes, 46);
 
@@ -96,22 +109,9 @@ export function buildZipBlob(files: Array<{ path: string; content: string }>): B
   );
 }
 
-const nativePluginFiles = import.meta.glob<string>(
-  '../../native-plugin/**/*.{h,cpp,txt,sh,ps1,md}',
-  { query: '?raw', import: 'default', eager: true }
-);
-
-export function downloadNativePluginZip(version: string): { count: number; filename: string } {
-  const filename = `NOCTURNsequencer_v${version}.zip`;
-  const entries: Array<{ path: string; content: string }> = [];
-  for (const [rawPath, content] of Object.entries(nativePluginFiles)) {
-    const cleanPath = rawPath.replace(/^(\.\.\/)+/, '');
-    if (typeof content === 'string') {
-      entries.push({ path: cleanPath, content });
-    }
-  }
-  entries.sort((a, b) => a.path.localeCompare(b.path));
-  const blob = buildZipBlob(entries);
+function triggerZipDownload(filename: string, entries: ArchiveEntry[]): { count: number; filename: string } {
+  const sorted = [...entries].sort((a, b) => a.path.localeCompare(b.path));
+  const blob = buildZipBlob(sorted);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -120,5 +120,48 @@ export function downloadNativePluginZip(version: string): { count: number; filen
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  return { count: entries.length, filename };
+  return { count: sorted.length, filename };
+}
+
+const nativePluginFiles = import.meta.glob<string>(
+  '../../native-plugin/**/*.{h,cpp,txt,sh,ps1,md,command,json,plist}',
+  { query: '?raw', import: 'default', eager: true }
+);
+
+const nativePluginWrapperFiles = import.meta.glob<string>(
+  '../../native-plugin/installer/NOCTURN.sequencer/bin/NOCTURN.sequencer',
+  { query: '?raw', import: 'default', eager: true }
+);
+
+export function downloadNativePluginZip(version: string): { count: number; filename: string } {
+  const filename = `NOCTURNsequencer_v${version}.zip`;
+  const entries: ArchiveEntry[] = [];
+  const merged = { ...nativePluginFiles, ...nativePluginWrapperFiles };
+  for (const [rawPath, content] of Object.entries(merged)) {
+    const cleanPath = rawPath.replace(/^(\.\.\/)+/, '');
+    if (typeof content === 'string') {
+      const executable =
+        cleanPath.endsWith('.sh') ||
+        cleanPath.endsWith('.command') ||
+        cleanPath.endsWith('/bin/NOCTURN.sequencer');
+      entries.push({ path: cleanPath, content, executable });
+    }
+  }
+  return triggerZipDownload(filename, entries);
+}
+
+export function downloadLaunchDaemonZip(
+  settings: PlistSettings,
+  version: string
+): { count: number; filename: string } {
+  const filename = `NOCTURNsequencer-LaunchDaemon_v${version}.zip`;
+  return triggerZipDownload(filename, buildLaunchDaemonEntries(settings, version));
+}
+
+export function downloadMacInstallerZip(
+  settings: PlistSettings,
+  version: string
+): { count: number; filename: string } {
+  const filename = `NOVATION.sequencer.v${version}_installer.zip`;
+  return triggerZipDownload(filename, buildMacInstallerEntries(settings, version));
 }

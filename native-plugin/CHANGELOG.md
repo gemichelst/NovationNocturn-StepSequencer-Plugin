@@ -6,6 +6,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [`1.8.0.0`] — 2026-12-29
+
+### Added
+- **Automated macOS Release Archive Packaging (`./dist-macos/`)**: Updated `native-plugin/build_macos.sh` to package compiled Release bundles using `ditto -c -k --sequesterRsrc --keepParent` (preserving symlinks, frameworks, executable bits, and signatures) and print SHA-256 checksums:
+  - `NOCTURNsequencer-STANDALONE_mac.zip` (from `Release/Standalone/`)
+  - `NOCTURNsequencer-VST3.zip` (from `Release/VST3/`)
+  - `NOCTURNsequencer-AU.zip` (from `Release/AU/`)
+  - `NOVATION.sequencer.v1.8.0.0_installer.zip` (from `./installer/`)
+- **Locked LaunchDaemon Defaults (Web App & Native Plugin)**: Set non-editable read-only default fields in the **Daemon** tab:
+  - Default Path: `~/NOCTURN.sequencer`
+  - Default VST3 Path: `~/Library/Audio/Plug-Ins/VST3`
+  - Default AU Path: `~/Library/Audio/Plug-Ins/Components`
+  - Standalone Path: `/Applications`
+  - LaunchDaemon Label: `com.doerd.nocturnsequencer`
+  - Wrapper Script Path (`Program`): `~/NOCTURN.sequencer/bin/NOCTURN.sequencer`
+  - Autocrap Config Path: `~/NOCTURN.sequencer/config/nocturn-midi.json`
+  - `StandardOutPath`: `~/NOCTURN.sequencer/NOCTURN.sequencer.log`
+  - `StandardErrorPath`: `~/NOCTURN.sequencer/NOCTURN.sequencer-error.log`
+- **Unified LaunchDaemon Bundle Download (`.zip`)**: Replaced the two separate `.plist` and wrapper script download buttons with a single **`Download Bundle (.zip)`** button (`NOCTURNsequencer-LaunchDaemon_v1.8.0.0.zip`) containing the exact folder structure, wrapper script, JSON configs, log files, `.plist` template, and `README-DAEMON.txt`. Implemented via `zipBuilder.ts` (preserving Unix `0755` executable bits) in the web app and `juce::ZipFile::Builder` in the native plugin.
+- **Separated Intel & Apple Silicon macOS Installer (`NOVATION.sequencer.v1.8.0.0_installer.zip`)**: Added `src/utils/macInstaller.ts` and `native-plugin/installer/` featuring `install_macos_apple_silicon.command` (`arm64`), `install_macos_intel.command` (`x86_64`), and shared `scripts/install_core.sh`. Allows customizing VST3 and AU install paths, installs wrapper/configs/logs, downloads and extracts Standalone/VST3/AU from `https://tools.doerd.de/NOCTURNsequencer/...` using `ditto -x -k`, strips `com.apple.quarantine`, refreshes `AudioComponentRegistrar`, checks for `autocrap`, and offers to load the LaunchAgent.
+
+### Fixed
+- **macOS `launchd` Tilde Expansion & Crash-Loop Prevention**: `generatePlistXml` now outputs `__HOME__` / `__USER__` placeholders resolved to absolute paths by the installer (because `launchd` does not expand `~` in `.plist` files) and sets `ThrottleInterval = 10`.
+- **Wrapper Script Hardening**: `NOCTURN.sequencer` expands `~` to `$HOME`, creates log directories, rotates `NOCTURN.sequencer-20*.log` at `>= 10` files, searches standard macOS paths for `autocrap` (`$binDir/autocrap/`, `/opt/homebrew/bin`, `/usr/local/bin`, `PATH`), and logs clean errors if `autocrap` or the config file is missing.
+- **Native Plugin Preset/DAW Profile Overwrite**: Stopped `PluginProcessor::selectConfigPreset` and `selectDawProfile` from overwriting the locked `plistSettings_.configPath` with legacy `/path/to/bin/autocrap/config/...` paths.
+- **Browser ZIP Executable Permissions & Extensionless Files**: Updated `zipBuilder.ts` to write Unix external file attributes (`0o100755` for `.sh`, `.command`, and `NOCTURN.sequencer`) and explicitly bundle the extensionless `native-plugin/installer/NOCTURN.sequencer/bin/NOCTURN.sequencer` script.
+
+---
+
 ## [`1.7.0.0`] — 2026-12-29
 
 ### Added

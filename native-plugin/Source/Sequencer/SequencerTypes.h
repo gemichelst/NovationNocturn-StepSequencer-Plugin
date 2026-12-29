@@ -211,14 +211,18 @@ struct SignalLogEntry
 
 struct PlistSettings
 {
-    juce::String userName   = "yourUsername";
-    juce::String binPath    = "/path/to/bin/novationNocturn";
-    juce::String stdoutPath = "/path/to/logs/novationNocturn.log";
-    juce::String stderrPath = "/path/to/logs/novationNocturn-error.log";
-    juce::String label      = "com.doerd.novationnocturn";
-    int          vendorId   = protocol::kVendorId;
-    int          productId  = protocol::kProductId;
-    juce::String configPath = "/path/to/bin/autocrap/config/nocturn-midi.json";
+    juce::String userName       = "auto (current macOS user)";
+    juce::String basePath       = "~/NOCTURN.sequencer";
+    juce::String vst3Path       = "~/Library/Audio/Plug-Ins/VST3";
+    juce::String auPath         = "~/Library/Audio/Plug-Ins/Components";
+    juce::String standalonePath = "/Applications";
+    juce::String binPath        = "~/NOCTURN.sequencer/bin/NOCTURN.sequencer";
+    juce::String stdoutPath     = "~/NOCTURN.sequencer/NOCTURN.sequencer.log";
+    juce::String stderrPath     = "~/NOCTURN.sequencer/NOCTURN.sequencer-error.log";
+    juce::String label          = "com.doerd.nocturnsequencer";
+    int          vendorId       = protocol::kVendorId;
+    int          productId      = protocol::kProductId;
+    juce::String configPath     = "~/NOCTURN.sequencer/config/nocturn-midi.json";
 };
 
 struct DaemonLogFile

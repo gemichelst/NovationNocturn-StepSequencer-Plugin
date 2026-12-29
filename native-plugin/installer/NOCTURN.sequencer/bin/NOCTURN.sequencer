@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
+
+d="$(date '+%Y-%m-%d_%H%M%S')"
+binPath="$HOME/NOCTURN.sequencer/bin/NOCTURN.sequencer"
+binDir="$(dirname "$binPath")"
+logFile="$HOME/NOCTURN.sequencer/NOCTURN.sequencer.log"
+logFileE="$HOME/NOCTURN.sequencer/NOCTURN.sequencer-error.log"
+logDir="$(dirname "$logFile")"
+cfgFile="$HOME/NOCTURN.sequencer/config/nocturn-midi.json"
+logFileD="$logDir/NOCTURN.sequencer-$d.log"
+
+mkdir -p "$logDir" "$(dirname "$logFileE")"
+
+logger() {
+	local curDate
+	curDate="$(date '+%Y-%m-%d_%H:%M:%S')"
+	printf '\n%s   %s\n' "$curDate" "$1" >> "$logFile"
+}
+
+logFileCount="$(find "$logDir" -maxdepth 1 -type f -name 'NOCTURN.sequencer-20*.log' 2>/dev/null | wc -l | tr -d ' ')"
+
+if [[ "$logFileCount" -ge 10 ]]; then
+	logger "found $logFileCount datelog files > deleting"
+	find "$logDir" -maxdepth 1 -type f -name 'NOCTURN.sequencer-20*.log' -delete
+	logger "deleted $logFileCount datelog files"
+	: > "$logFileE"
+	logger "reset errorlog file"
+fi
+
+: > "$logFileD"
+logger "created datelog file ($logFileD)"
+
+AUTOCRAP_BIN=""
+for candidate in \
+	"$binDir/autocrap/autocrap" \
+	"$binDir/autocrap" \
+	"/opt/homebrew/bin/autocrap" \
+	"/usr/local/bin/autocrap" \
+	"$(command -v autocrap 2>/dev/null || true)"; do
+	if [[ -n "$candidate" && -x "$candidate" ]]; then
+		AUTOCRAP_BIN="$candidate"
+		break
+	fi
+done
+
+if [[ -z "$AUTOCRAP_BIN" ]]; then
+	logger "ERROR: autocrap binary not found. Place autocrap in $binDir/autocrap or install it into /opt/homebrew/bin or /usr/local/bin."
+	echo "ERROR: autocrap binary not found." >> "$logFileE"
+	exit 1
+fi
+
+if [[ ! -f "$cfgFile" ]]; then
+	logger "ERROR: config file not found at $cfgFile"
+	echo "ERROR: config file not found at $cfgFile" >> "$logFileE"
+	exit 1
+fi
+
+logger "exec $AUTOCRAP_BIN -c $cfgFile"
+exec "$AUTOCRAP_BIN" -c "$cfgFile" >> "$logFileD" 2>> "$logFileE"

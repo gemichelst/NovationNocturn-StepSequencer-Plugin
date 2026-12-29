@@ -1,6 +1,6 @@
 # NOCTURN.sequencer — Native VST3 / AU / Standalone Plugin
 
-**Version:** `v1.7.0.0`  
+**Version:** `v1.8.0.0`  
 **Framework:** C++20 · JUCE 8.0.4 · CMake 3.22+  
 **Formats:** `VST3` (macOS, Windows, Linux) · `Audio Unit (AU)` (macOS) · `Standalone`
 
@@ -15,13 +15,13 @@ A complete 1:1 native plugin port of **NOCTURN.sequencer**, turning the **Novati
 
 | Module | Files | Description |
 | --- | --- | --- |
-| **Build Config** | `CMakeLists.txt`, `build_macos.sh`, `build_windows.ps1`, `build_linux.sh` | Fetches JUCE 8.0.4 via `FetchContent`, checks `libusb-1.0` arch compatibility (`lipo -archs`), builds Universal macOS (`arm64;x86_64`) AU + VST3 + Standalone. |
+| **Build Config** | `CMakeLists.txt`, `build_macos.sh`, `build_windows.ps1`, `build_linux.sh`, `installer/` | Fetches JUCE 8.0.4 via `FetchContent`, checks `libusb-1.0` arch compatibility (`lipo -archs`), builds Universal macOS (`arm64;x86_64`) AU + VST3 + Standalone, and packages `dist-macos/*.zip` archives + Intel/Apple Silicon installer. |
 | **Hardware Drivers** | `Source/Drivers/NocturnProtocol.h`, `NocturnDriverBridge.{h,cpp}` | Host DAW MIDI I/O, direct OS MIDI (`autocrap`/`Nocturn` port auto-detection, paced clear-all → light-active LED queue), OSC UDP (`127.0.0.1:9900/9901/9902`), and optional `libusb-1.0` USB Interrupt driver (`0x1235:0x000A`, EP `0x81`/`0x02`). |
-| **Mapping Engine** | `Source/Drivers/NocturnMappingEngine.{h,cpp}` | `nocturn-midi.json`, `nocturn-osc.json`, `nocturn-osc-raw.json`, one-click **MASCHINE** (`nocturn-maschine.json`) & **BITWIG** (`nocturn-bitwig.json`) DAW profiles, `Range`/`Single` expansion, startup trace, `com.doerd.novationnocturn.plist`, and `novationNocturn` wrapper script. |
+| **Mapping Engine** | `Source/Drivers/NocturnMappingEngine.{h,cpp}` | `nocturn-midi.json`, `nocturn-osc.json`, `nocturn-osc-raw.json`, one-click **MASCHINE** (`nocturn-maschine.json`) & **BITWIG** (`nocturn-bitwig.json`) DAW profiles, `Range`/`Single` expansion, startup trace, `com.doerd.nocturnsequencer.plist` template, and `NOCTURN.sequencer` wrapper script. |
 | **DSP Drum Engine** | `Source/DSP/DrumEngine.{h,cpp}` | 8 TR synth voices (`kick`, `snare`, `closedHat`, `openHat`, `clap`, `lowTom`, `rim`, `fmPerc`), custom `WAV`/`AIFF`/`MP3`/`OGG`/`FLAC` playback, per-track **Sample Pitch (`-12..0..+12 st`, default `0 st`)**, low-pass filter (`80Hz–18kHz`), ADSR, stereo convolution reverb (`1.7s`), dotted-8th delay (`3200Hz` LP), bus compressor (`-10dB`, `4:1`). |
 | **Step Sequencer** | `Source/Sequencer/SequencerTypes.h`, `PatternPresets.h`, `SequencerEngine.{h,cpp}` | Polymetric `16/32/64`-step lanes, smart bar tiling, `Copy → Next`, swing, Speed Dial `SHIFT` mode (`CC 81`), Follow Playhead, 5 starter presets, Saved Patterns (with **Project / Track Title**), JSON export/import, and DAW state save/restore. |
 | **Plugin Processor** | `Source/PluginProcessor.{h,cpp}` | `APVTS` automation, **always-on** DAW host sync (live/fractional BPM, PPQ-locked playhead, start/stop, loop/seek re-sync), remapped DAW profile CC routing, lock-free FIFOs, overlap-safe LED restore timers, and `CC 80` beat ring pulse. |
-| **1:1 Native UI** | `Source/PluginEditor.{h,cpp}`, `Source/UI/*` | Top bar **`NOCTURN.sequencer v1.7.0.0`**, 5 tabs (`Sequencer`, `Controller`, `Config`, `Daemon`, `Help`), 11-LED encoders, 16-LED hardware mirror strip, BPM-synced pulse pads, velocity lane, 8-lane matrix, Signal Monitor, DAW profile switcher, interactive Help outline, and dark hover tooltips. |
+| **1:1 Native UI** | `Source/PluginEditor.{h,cpp}`, `Source/UI/*` | Top bar **`NOCTURN.sequencer v1.8.0.0`**, 5 tabs (`Sequencer`, `Controller`, `Config`, `Daemon`, `Help`), locked LaunchDaemon defaults + unified ZIP bundle export (`juce::ZipFile::Builder`), 11-LED encoders, 16-LED hardware mirror strip, BPM-synced pulse pads, velocity lane, 8-lane matrix, Signal Monitor, DAW profile switcher, interactive Help outline, and dark hover tooltips. |
 
 ---
 
@@ -45,6 +45,12 @@ NOCTURN_BUILD_UNIVERSAL=OFF ./build_macos.sh   # Native host-arch build (enables
 MACOSX_DEPLOYMENT_TARGET=15.0 ./build_macos.sh # Target macOS 15+ SDK
 CLEAN_BUILD=1 ./build_macos.sh                 # Force full clean rebuild including juceaide
 ```
+
+**Packaged release archives (`./dist-macos/`):**
+- `NOCTURNsequencer-STANDALONE_mac.zip` (`.app`)
+- `NOCTURNsequencer-VST3.zip` (`.vst3`)
+- `NOCTURNsequencer-AU.zip` (`.component`)
+- `NOVATION.sequencer.v1.8.0.0_installer.zip` (separated Apple Silicon + Intel installer)
 
 **Installed outputs (auto-copied):**
 - **VST3:** `~/Library/Audio/Plug-Ins/VST3/NOCTURN.sequencer.vst3`
