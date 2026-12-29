@@ -27,7 +27,8 @@ namespace nocturn
  * - Full 8-Lane Overview Matrix (Page 16 vs Full 32/64 Steps)
  * - Hardware MIDI Map Footer Reference
  */
-class StepSequencerComponent : public juce::Component
+class StepSequencerComponent : public juce::Component,
+                               public juce::SettableTooltipClient
 {
 public:
     explicit StepSequencerComponent(NovationNocturnProcessor& proc);
@@ -40,6 +41,8 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
 
 private:
     void layoutSections();
@@ -60,6 +63,7 @@ private:
 
     // Saved patterns bar
     juce::TextEditor patternNameEd_;
+    juce::TextEditor projectTitleEd_;
     juce::TextButton savePatternBtn_ { "Save Pattern" };
     juce::TextButton exportPatBtn_   { "Export" };
     juce::TextButton importPatBtn_   { "Import" };
@@ -128,8 +132,8 @@ private:
     float pulsePhase_ = 0.0f; // 1.0 -> 0.0
 
     std::unique_ptr<juce::FileChooser> fileChooser_;
-    int savedPatRowHeight_ = 0;
-    int totalPreferredH_ = 1180;
+    int    savedPatRowHeight_ = 0;
+    int    totalPreferredH_ = 1180;
 };
 
 } // namespace nocturn

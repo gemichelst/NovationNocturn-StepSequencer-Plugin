@@ -9,6 +9,7 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     : proc_(proc)
 {
     // Transport bar
+    playBtn_.setTooltip("Play / Stop transport. In VST3/AU mode, transport is always synced to your DAW host.");
     playBtn_.onClick = [this]()
     {
         proc_.handleTogglePlayRequest();
@@ -19,6 +20,7 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     bpmSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
     bpmSlider_.setRange(60.0, 200.0, 1.0);
     bpmSlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    bpmSlider_.setTooltip("Internal tempo (60-200 BPM). Used in Standalone mode; VST3/AU always follows your DAW tempo.");
     bpmSlider_.onValueChange = [this]()
     {
         proc_.getSequencer().setBpm(static_cast<int>(bpmSlider_.getValue()));
@@ -29,6 +31,7 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     swingSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
     swingSlider_.setRange(0.0, 65.0, 1.0);
     swingSlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    swingSlider_.setTooltip("Groove swing (0-65%). Delays odd 16th notes while staying locked to the DAW bar grid.");
     swingSlider_.onValueChange = [this]()
     {
         proc_.getSequencer().setSwing(static_cast<int>(swingSlider_.getValue()));
@@ -36,8 +39,9 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     };
     addAndMakeVisible(swingSlider_);
 
-    hostSyncToggle_.onClick = [this]() { proc_.setSyncToHost(hostSyncToggle_.getToggleState()); };
-    addAndMakeVisible(hostSyncToggle_);
+    hostSyncToggle_.setVisible(false);
+    hostSyncToggle_.setToggleState(true, juce::dontSendNotification);
+    addChildComponent(hostSyncToggle_);
 
     const auto& presets = getPatternPresets();
     for (int i = 0; i < static_cast<int>(presets.size()); ++i)
@@ -78,15 +82,26 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     patternNameEd_.setColour(juce::TextEditor::backgroundColourId, theme::kZinc950);
     patternNameEd_.setColour(juce::TextEditor::outlineColourId, theme::kZinc700);
     patternNameEd_.setColour(juce::TextEditor::textColourId, theme::kZinc100);
+    patternNameEd_.setTooltip("Name for this groove/pattern preset.");
     addAndMakeVisible(patternNameEd_);
+
+    projectTitleEd_.setTextToShowWhenEmpty("Project / track title...", theme::kZinc500);
+    projectTitleEd_.setFont(theme::uiFont(12.0f));
+    projectTitleEd_.setColour(juce::TextEditor::backgroundColourId, theme::kZinc950);
+    projectTitleEd_.setColour(juce::TextEditor::outlineColourId, theme::kZinc700);
+    projectTitleEd_.setColour(juce::TextEditor::textColourId, theme::kZinc100);
+    projectTitleEd_.setTooltip("Optional DAW project or track title so you can remember where this pattern was used.");
+    addAndMakeVisible(projectTitleEd_);
 
     savePatternBtn_.setColour(juce::TextButton::buttonColourId, theme::kAmber500);
     savePatternBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc950);
     savePatternBtn_.setColour(juce::ComboBox::outlineColourId, theme::kAmber400);
+    savePatternBtn_.setTooltip("Save all 8 tracks, lengths, velocities, ADSR/FX, BPM, swing, and project title into the pattern bank.");
     savePatternBtn_.onClick = [this]()
     {
-        proc_.handleSavePattern(patternNameEd_.getText());
+        proc_.handleSavePattern(patternNameEd_.getText(), projectTitleEd_.getText());
         patternNameEd_.clear();
+        projectTitleEd_.clear();
         refresh(true);
     };
     addAndMakeVisible(savePatternBtn_);
@@ -143,6 +158,9 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     styleMutedBtn(syncLedsBtn_);
     styleMutedBtn(triggerBtn_);
     styleMutedBtn(clearLaneBtn_, theme::kZinc950);
+    syncLedsBtn_.setTooltip("Clear and re-sync all 16 button LEDs, K1-K8 rings, and Speed Dial LED on the Nocturn hardware.");
+    triggerBtn_.setTooltip("Audition (one-shot trigger) the currently selected sample lane.");
+    clearLaneBtn_.setTooltip("Clear all active steps on the currently selected lane.");
     syncLedsBtn_.onClick  = [this]() { proc_.syncHardwareLeds(true); };
     triggerBtn_.onClick   = [this]() { proc_.auditionSample(proc_.getSequencer().getSelectedSample()); };
     clearLaneBtn_.onClick = [this]() { proc_.handleClearTrack(proc_.getSequencer().getSelectedSample()); refresh(); };
@@ -159,6 +177,8 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
                                  juce::String(attrs[static_cast<size_t>(i)].label)
                                      .replace("ADSR ", "").replace("FX ", "").replace(" Cutoff", "");
         b.setButtonText(lbl);
+        b.setTooltip(juce::String(attrs[static_cast<size_t>(i)].label) + ": " + attrs[static_cast<size_t>(i)].description
+                     + " (Or turn Speed Dial CC 74 on Nocturn.)");
         b.onClick = [this, i]() { proc_.handleSelectAttrIndex(i); refresh(); };
         addAndMakeVisible(b);
     }
@@ -169,11 +189,14 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
         auto& sel = trackSelectBtns_[static_cast<size_t>(i)];
         sel.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
         sel.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+        sel.setTooltip("Select & audition sample lane K" + juce::String(i + 1) + " (Nocturn Touch CC " + juce::String(95 + i) + ").");
         sel.onClick = [this, i]() { proc_.handleSelectSample(i, true); refresh(); };
         addAndMakeVisible(sel);
 
         trackKnobs_[static_cast<size_t>(i)] = std::make_unique<RotaryEncoderComponent>(
             RotaryEncoderComponent::Size::Medium, RotaryEncoderComponent::Accent::Cyan);
+        trackKnobs_[static_cast<size_t>(i)]->setTooltip("K" + juce::String(i + 1) + " Encoder (CC " + juce::String(64 + i)
+            + "): drags the active Speed Dial parameter for lane K" + juce::String(i + 1) + ".");
         trackKnobs_[static_cast<size_t>(i)]->onChange = [this, i](int v, int d)
         {
             const auto attr = static_cast<KnobAttribute>(proc_.getSequencer().getSelectedAttrIndex());
@@ -190,11 +213,13 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
 
         auto& mute = trackMuteBtns_[static_cast<size_t>(i)];
         mute.setButtonText("M");
+        mute.setTooltip("Mute / unmute sample lane K" + juce::String(i + 1) + ".");
         mute.onClick = [this, i]() { proc_.getSequencer().toggleMute(i); refresh(); };
         addAndMakeVisible(mute);
 
         auto& load = trackLoadBtns_[static_cast<size_t>(i)];
         load.setButtonText("WAV");
+        load.setTooltip("Load a custom WAV/AIFF/MP3/OGG/FLAC sample onto lane K" + juce::String(i + 1) + ".");
         load.setColour(juce::TextButton::buttonColourId, theme::kZinc900);
         load.setColour(juce::TextButton::textColourOffId, theme::kZinc400);
         load.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
@@ -214,6 +239,7 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
 
         auto& rev = trackRevertBtns_[static_cast<size_t>(i)];
         rev.setButtonText("R");
+        rev.setTooltip("Revert lane K" + juce::String(i + 1) + " back to its built-in TR drum synth voice.");
         rev.setColour(juce::TextButton::buttonColourId, theme::kZinc900);
         rev.setColour(juce::TextButton::textColourOffId, theme::kAmber300);
         rev.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
@@ -224,13 +250,16 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     // Speed Dial column
     speedDial_ = std::make_unique<RotaryEncoderComponent>(
         RotaryEncoderComponent::Size::Large, RotaryEncoderComponent::Accent::Cyan);
+    speedDial_->setTooltip("Speed Dial (CC 74 / LED CC 80): select which parameter K1-K8 edit. While holding SHIFT, selects lane length (16/32/64).");
     speedDial_->onChange = [this](int v, int d) { proc_.handleSpeedDialSequencerChange(v, d); refresh(); };
     speedDial_->onTouchChange = [this](bool t) { proc_.setVirtualSpeedDialTouch(t); };
     addAndMakeVisible(*speedDial_);
 
+    shiftToggleBtn_.setTooltip("Toggle SHIFT overlay: B1-B4 switch Pages 1-4, B8 toggles Follow Playhead, B14-B16 & Speed Dial set length (16/32/64).");
     shiftToggleBtn_.onClick = [this]() { proc_.handleToggleShift(); refresh(); };
     addAndMakeVisible(shiftToggleBtn_);
 
+    dialPushBtn_.setTooltip("Simulates Nocturn Speed Dial Push (CC 81): Quick tap Play/Stop (Standalone) or press & hold for SHIFT.");
     dialPushBtn_.onClick = [this]()
     {
         proc_.handleSequencerSpeedDialButton(true);
@@ -401,6 +430,23 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     };
     addAndMakeVisible(xfaderSlider_);
 
+    applyAllLenBtn_.setTooltip("Apply the selected lane's step length (16/32/64) to all 8 sample lanes.");
+    copyPageBtn_.setTooltip("Copy the current 16-step page onto the next page of this lane.");
+    followBtn_.setTooltip("Follow Playhead: automatically flip visible page (1-4) as 32/64-step patterns play.");
+    toggleVelBtn_.setTooltip("Show or hide the per-step velocity bar lane below B1-B16.");
+    chaseModeCombo_.setTooltip("Choose how the playhead running light animates across hardware LEDs B1-B16.");
+    midiChCombo_.setTooltip("MIDI output channel for Nocturn LED feedback (default Ch 14 / 0xBD).");
+    ledOnCombo_.setTooltip("MIDI CC value sent to turn a Nocturn LED ON (127 or 1).");
+    gateSlider_.setTooltip("Running-light blink duration (% of step length).");
+    paceSlider_.setTooltip("Delay (ms) between LED sync messages to avoid USB buffer drops.");
+    testSweepBtn_.setTooltip("Sweep B1-B16 LEDs one by one to verify your Nocturn hardware connection.");
+    xfaderSlider_.setTooltip("Crossfader (Nocturn 8-bit CC [72, 73], Touch CC 83): smoothly sweeps Swing, Master Volume, or FX Return.");
+    presetCombo_.setTooltip("Load one of the built-in starter drum patterns.");
+    midiCfgBtn_.setTooltip("Export nocturn-sequencer-midi.json for autocrap.");
+    exportPatBtn_.setTooltip("Export your saved pattern bank as JSON.");
+    importPatBtn_.setTooltip("Import a saved pattern bank JSON file.");
+    matrixPageBtn_.setTooltip("Show the current 16-step page across all 8 lanes.");
+    matrixFullBtn_.setTooltip("Show all 16/32/64 steps across all 8 lanes at once.");
     matrixPageBtn_.onClick = [this]() { matrixFullView_ = false; refresh(); };
     matrixFullBtn_.onClick = [this]() { matrixFullView_ = true; refresh(); };
     addAndMakeVisible(matrixPageBtn_);
@@ -442,7 +488,7 @@ void StepSequencerComponent::refresh(bool forceLayout)
     const auto& attr = getKnobAttributes()[static_cast<size_t>(attrIdx)];
     const auto& activeTrack = tracks[static_cast<size_t>(sel)];
     const bool shift = seq.isShiftActive();
-    const bool hostSyncActive = seq.isHostSyncActive();
+    const bool isStandalone = proc_.isStandalone();
     const bool playing = seq.isEffectivePlaying();
     const double effBpm = seq.getEffectiveBpm();
     const auto chase = seq.getChaseSettings();
@@ -450,15 +496,16 @@ void StepSequencerComponent::refresh(bool forceLayout)
     playBtn_.setButtonText(playing ? "Stop" : "Play");
     playBtn_.setColour(juce::TextButton::buttonColourId,
                        playing ? theme::kRose500
-                               : (hostSyncActive ? theme::kAmber500.withAlpha(0.72f) : theme::kAmber500));
+                               : (!isStandalone ? theme::kAmber500.withAlpha(0.75f) : theme::kAmber500));
     playBtn_.setColour(juce::ComboBox::outlineColourId, playing ? theme::kRose400 : theme::kAmber400);
     playBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc950);
 
-    bpmSlider_.setEnabled(!hostSyncActive);
-    bpmSlider_.setAlpha(hostSyncActive ? 0.5f : 1.0f);
-    bpmSlider_.setValue(juce::jlimit(60.0, 200.0, effBpm), juce::dontSendNotification);
+    // Always follow host tempo in VST3/AU mode (hide manual BPM slider & sync toggle)
+    hostSyncToggle_.setVisible(false);
+    bpmSlider_.setVisible(isStandalone);
+    if (isStandalone)
+        bpmSlider_.setValue(juce::jlimit(60.0, 200.0, effBpm), juce::dontSendNotification);
     swingSlider_.setValue(seq.getSwing(), juce::dontSendNotification);
-    hostSyncToggle_.setToggleState(proc_.isSyncToHost(), juce::dontSendNotification);
 
     for (int i = 0; i < 8; ++i)
     {
@@ -584,10 +631,16 @@ void StepSequencerComponent::refresh(bool forceLayout)
         savedPatDelBtns_.clear();
         for (const auto& pat : saved)
         {
-            auto loadB = std::make_unique<juce::TextButton>(pat.name + "  " + juce::String(pat.bpm) + " BPM");
+            const juce::String label = pat.name
+                + (pat.projectTitle.isNotEmpty() ? (" · " + pat.projectTitle) : juce::String{})
+                + "  " + juce::String(pat.bpm) + " BPM";
+            auto loadB = std::make_unique<juce::TextButton>(label);
             loadB->setColour(juce::TextButton::buttonColourId, theme::kZinc950);
             loadB->setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
             loadB->setColour(juce::TextButton::textColourOffId, theme::kZinc100);
+            loadB->setTooltip("Load pattern \"" + pat.name + "\""
+                              + (pat.projectTitle.isNotEmpty() ? (" from project \"" + pat.projectTitle + "\"") : juce::String{})
+                              + " (" + juce::String(pat.bpm) + " BPM, " + juce::String(pat.swing) + "% swing).");
             const auto patId = pat.id;
             loadB->onClick = [this, patId]() { proc_.handleLoadSavedPattern(patId); refresh(true); };
             addAndMakeVisible(*loadB);
@@ -597,6 +650,7 @@ void StepSequencerComponent::refresh(bool forceLayout)
             delB->setColour(juce::TextButton::buttonColourId, theme::kZinc950);
             delB->setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
             delB->setColour(juce::TextButton::textColourOffId, theme::kZinc500);
+            delB->setTooltip("Delete saved pattern \"" + pat.name + "\".");
             delB->onClick = [this, patId]() { proc_.getSequencer().deleteSavedPattern(patId); refresh(true); };
             addAndMakeVisible(*delB);
             savedPatDelBtns_.push_back(std::move(delB));
@@ -612,11 +666,13 @@ void StepSequencerComponent::layoutSections()
     const int w = getWidth();
     if (w < 400) return;
 
+    const bool isStandalone = proc_.isStandalone();
+
     // 1. Transport bar (y: 0..56)
     playBtn_.setBounds(14, 10, 82, 36);
     bpmSlider_.setBounds(252, 16, 104, 24);
-    swingSlider_.setBounds(438, 16, 84, 24);
-    hostSyncToggle_.setBounds(564, 16, 86, 24);
+    swingSlider_.setBounds(isStandalone ? 438 : 426, 16, 104, 24);
+    hostSyncToggle_.setBounds(0, 0, 0, 0);
     midiCfgBtn_.setBounds(w - 112, 11, 98, 34);
     presetCombo_.setBounds(w - 294, 11, 174, 34);
 
@@ -625,13 +681,14 @@ void StepSequencerComponent::layoutSections()
     importPatBtn_.setBounds(w - 76, patY + 12, 62, 28);
     exportPatBtn_.setBounds(w - 144, patY + 12, 62, 28);
     savePatternBtn_.setBounds(w - 252, patY + 12, 102, 28);
-    patternNameEd_.setBounds(w - 432, patY + 12, 172, 28);
+    projectTitleEd_.setBounds(w - 418, patY + 12, 158, 28);
+    patternNameEd_.setBounds(w - 574, patY + 12, 148, 28);
 
     savedPatRowHeight_ = 28;
     int px = 14, py = patY + 52;
     for (size_t i = 0; i < savedPatLoadBtns_.size(); ++i)
     {
-        const int cw = 152;
+        const int cw = 210;
         if (px + cw + 28 > w - 14 && px > 14)
         {
             px = 14;
@@ -802,21 +859,45 @@ void StepSequencerComponent::paint(juce::Graphics& g)
                                 " / " + juce::String(activeTrack.lengthInt());
     g.drawText(stText, stepBadge.toNearestInt(), juce::Justification::centred, false);
 
-    g.setFont(theme::uiFont(11.5f));
-    g.setColour(hostSyncActive ? theme::kAmber300 : theme::kZinc300);
-    g.drawText("BPM", 220, 16, 30, 24, juce::Justification::centredLeft, false);
-    g.setFont(theme::monoFont(11.5f, true));
-    g.setColour(hostSyncActive ? theme::kAmber200 : theme::kZinc100);
+    const bool isStandalone = proc_.isStandalone();
     const bool isFracBpm = std::abs(effBpm - std::round(effBpm)) > 0.05;
     const juce::String bpmText = isFracBpm ? juce::String(effBpm, 1) : juce::String(static_cast<int>(std::round(effBpm)));
-    g.drawText(bpmText, 356, 16, 38, 24, juce::Justification::centredRight, false);
 
-    g.setFont(theme::uiFont(11.5f));
-    g.setColour(theme::kZinc300);
-    g.drawText("Swing", 398, 16, 38, 24, juce::Justification::centredLeft, false);
-    g.setFont(theme::monoFont(11.5f, true));
-    g.setColour(theme::kZinc100);
-    g.drawText(juce::String(seq.getSwing()) + "%", 524, 16, 34, 24, juce::Justification::centredRight, false);
+    if (!isStandalone)
+    {
+        // Always-synced Host BPM pill badge
+        const juce::Rectangle<float> bpmBadge(220.0f, 11.0f, 148.0f, 34.0f);
+        theme::drawCard(g, bpmBadge, theme::kZinc950, theme::kAmber400.withAlpha(0.55f), 8.0f);
+        g.setFont(theme::monoFont(12.5f, true));
+        g.setColour(theme::kAmber200);
+        g.drawText(bpmText + " BPM", 230, 11, 82, 34, juce::Justification::centredLeft, false);
+        g.setFont(theme::monoFont(9.0f, true));
+        g.setColour(theme::kAmber400);
+        g.drawText("HOST", 312, 11, 46, 34, juce::Justification::centredRight, false);
+
+        g.setFont(theme::uiFont(11.5f));
+        g.setColour(theme::kZinc300);
+        g.drawText("Swing", 384, 16, 38, 24, juce::Justification::centredLeft, false);
+        g.setFont(theme::monoFont(11.5f, true));
+        g.setColour(theme::kZinc100);
+        g.drawText(juce::String(seq.getSwing()) + "%", 534, 16, 34, 24, juce::Justification::centredRight, false);
+    }
+    else
+    {
+        g.setFont(theme::uiFont(11.5f));
+        g.setColour(theme::kZinc300);
+        g.drawText("BPM", 220, 16, 30, 24, juce::Justification::centredLeft, false);
+        g.setFont(theme::monoFont(11.5f, true));
+        g.setColour(theme::kZinc100);
+        g.drawText(bpmText, 356, 16, 38, 24, juce::Justification::centredRight, false);
+
+        g.setFont(theme::uiFont(11.5f));
+        g.setColour(theme::kZinc300);
+        g.drawText("Swing", 398, 16, 38, 24, juce::Justification::centredLeft, false);
+        g.setFont(theme::monoFont(11.5f, true));
+        g.setColour(theme::kZinc100);
+        g.drawText(juce::String(seq.getSwing()) + "%", 546, 16, 34, 24, juce::Justification::centredRight, false);
+    }
 
     // 2. Saved Patterns Card
     const int patY = 72;
@@ -828,12 +909,12 @@ void StepSequencerComponent::paint(juce::Graphics& g)
     g.drawText("Saved Patterns", 16, patY + 10, 160, 20, juce::Justification::centredLeft, false);
     g.setColour(theme::kZinc400);
     g.setFont(theme::uiFont(11.0f));
-    g.drawText("Saves all 8 tracks (16/32/64 step lengths, velocities, ADSR/FX), BPM & swing in DAW state.",
-               16, patY + 29, std::max(100, w - 460), 16, juce::Justification::centredLeft, true);
+    g.drawText("Saves 8 tracks, lengths, velocities, ADSR/FX, BPM, swing & project title.",
+               16, patY + 29, std::max(100, w - 600), 16, juce::Justification::centredLeft, true);
     if (savedPatLoadBtns_.empty())
     {
         g.setColour(theme::kZinc500);
-        g.drawText("No custom patterns saved yet. Enter a name and click Save Pattern to store your groove.",
+        g.drawText("No custom patterns saved yet. Enter a pattern name and project/track title, then click Save Pattern.",
                    16, patY + 54, w - 32, 20, juce::Justification::centredLeft, true);
     }
 
@@ -1440,6 +1521,70 @@ void StepSequencerComponent::mouseDrag(const juce::MouseEvent& e)
 void StepSequencerComponent::mouseUp(const juce::MouseEvent&)
 {
     draggingVelStep_ = -1;
+}
+
+void StepSequencerComponent::mouseMove(const juce::MouseEvent& e)
+{
+    const auto pt = e.getPosition();
+    const auto& seq = proc_.getSequencer();
+    const int pageOff = seq.getActivePage() * 16;
+    const bool shift = seq.isShiftActive();
+
+    for (int i = 0; i < 16; ++i)
+    {
+        if (padRects_[static_cast<size_t>(i)].contains(pt))
+        {
+            juce::String tip;
+            if (shift)
+            {
+                if (i < 4) tip = "SHIFT + B" + juce::String(i + 1) + " (CC " + juce::String(112 + i) + "): Jump to Page " + juce::String(i + 1) + ".";
+                else if (i == 7) tip = "SHIFT + B8 (CC 119): Toggle Follow Playhead auto page flip.";
+                else if (i == 13) tip = "SHIFT + B14 (CC 125): Set selected lane length to 16 steps.";
+                else if (i == 14) tip = "SHIFT + B15 (CC 126): Set selected lane length to 32 steps.";
+                else if (i == 15) tip = "SHIFT + B16 (CC 127): Set selected lane length to 64 steps.";
+                else tip = "B" + juce::String(i + 1) + " (CC " + juce::String(112 + i) + "): Unassigned in SHIFT mode.";
+            }
+            else
+            {
+                tip = "Step " + juce::String(pageOff + i + 1) + " / Nocturn B" + juce::String(i + 1)
+                    + " (CC " + juce::String(112 + i) + "): Click to toggle step on or off.";
+            }
+            setTooltip(tip);
+            return;
+        }
+    }
+
+    if (showVelocityLane_ && !shift)
+    {
+        for (int i = 0; i < 16; ++i)
+        {
+            if (velRects_[static_cast<size_t>(i)].contains(pt))
+            {
+                const int vel = seq.getTrackSnapshot(seq.getSelectedSample()).velocities[static_cast<size_t>(pageOff + i)];
+                setTooltip("Step " + juce::String(pageOff + i + 1) + " Velocity (" + juce::String(vel) + "): Drag up/down to set hit strength (12-127).");
+                return;
+            }
+        }
+    }
+
+    if (mirrorRect_.contains(pt))
+    {
+        setTooltip("Nocturn 16-LED Mirror Strip (CC 112-127): shows the live hardware LED state and running light.");
+        return;
+    }
+
+    if (matrixRect_.contains(pt))
+    {
+        setTooltip("8-Lane Overview Matrix: click a track name on the left to select/audition, or click any step cell to toggle it.");
+        return;
+    }
+
+    setTooltip({});
+}
+
+void StepSequencerComponent::mouseExit(const juce::MouseEvent&)
+{
+    setTooltip({});
 }
 
 } // namespace nocturn

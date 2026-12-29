@@ -74,7 +74,7 @@ public:
     // Presets & Saved Pattern Bank
     void loadPatternPreset(const juce::String& presetId);
     std::vector<SavedPattern> getSavedPatterns() const;
-    void saveCurrentPattern(const juce::String& name);
+    void saveCurrentPattern(const juce::String& name, const juce::String& projectTitle = {});
     bool loadSavedPattern(const juce::String& id);
     void deleteSavedPattern(const juce::String& id);
     int importPatternsFromJson(const juce::String& jsonText);

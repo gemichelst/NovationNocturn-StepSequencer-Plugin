@@ -296,16 +296,17 @@ std::vector<SavedPattern> SequencerEngine::getSavedPatterns() const
     return savedPatterns_;
 }
 
-void SequencerEngine::saveCurrentPattern(const juce::String& name)
+void SequencerEngine::saveCurrentPattern(const juce::String& name, const juce::String& projectTitle)
 {
     const juce::ScopedLock sl(lock_);
     SavedPattern entry;
     entry.id = "pat-" + juce::String(juce::Time::currentTimeMillis());
     entry.name = name.trim().isNotEmpty()
         ? name.trim()
-        : ("Pattern " + juce::String(savedPatterns_.size() + 1) + " (" + juce::String(bpm_.load()) + " BPM)");
+        : ("Pattern " + juce::String(savedPatterns_.size() + 1) + " (" + juce::String(static_cast<int>(std::round(effectiveBpm_.load()))) + " BPM)");
+    entry.projectTitle = projectTitle.trim();
     entry.savedAt = juce::Time::getCurrentTime().toISO8601(true);
-    entry.bpm = bpm_.load();
+    entry.bpm = static_cast<int>(std::round(effectiveBpm_.load()));
     entry.swing = swing_.load();
     for (size_t i = 0; i < 8; ++i)
     {
@@ -358,6 +359,7 @@ static juce::var patternToVar(const SavedPattern& pat)
     auto* obj = new juce::DynamicObject();
     obj->setProperty("id", pat.id);
     obj->setProperty("name", pat.name);
+    obj->setProperty("projectTitle", pat.projectTitle);
     obj->setProperty("savedAt", pat.savedAt);
     obj->setProperty("bpm", pat.bpm);
     obj->setProperty("swing", pat.swing);
@@ -401,6 +403,7 @@ static bool varToPattern(const juce::var& v, SavedPattern& out)
 
     out.id = obj->hasProperty("id") ? obj->getProperty("id").toString() : ("pat-" + juce::String(juce::Time::currentTimeMillis()));
     out.name = name;
+    out.projectTitle = obj->hasProperty("projectTitle") ? obj->getProperty("projectTitle").toString() : juce::String{};
     out.savedAt = obj->getProperty("savedAt").toString();
     out.bpm = juce::jlimit(60, 200, static_cast<int>(obj->getProperty("bpm")));
     out.swing = juce::jlimit(0, 65, static_cast<int>(obj->getProperty("swing")));

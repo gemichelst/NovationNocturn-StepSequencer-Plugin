@@ -16,9 +16,9 @@ A complete 1:1 native port of the **Novation Nocturn Autocrap** web application,
 | **Hardware Drivers** | `Source/Drivers/NocturnProtocol.h`, `NocturnDriverBridge.{h,cpp}` | Host DAW MIDI I/O, direct OS MIDI (`autocrap`/`Nocturn` port auto-detection, Ch 14 / `0xBD`, paced clear-all → light-active LED queue), OSC UDP (`127.0.0.1:9900/9901/9902`), and optional direct `libusb-1.0` USB Interrupt driver (`0x1235:0x000A`, EP `0x81` / `0x02`). |
 | **Mapping Engine** | `Source/Drivers/NocturnMappingEngine.{h,cpp}` | Full port of `presets.ts` & `mappingEngine.ts`: `nocturn-midi.json`, `nocturn-osc.json`, `nocturn-osc-raw.json`, `Range`/`Single` expansion, startup trace, `com.doerd.novationnocturn.plist`, and `novationNocturn` bash wrapper (10-file log rotation). |
 | **DSP Drum Engine** | `Source/DSP/DrumEngine.{h,cpp}` | Sample-accurate port of `drumEngine.ts`: 8 TR synth voices (`kick`, `snare`, `closedHat`, `openHat`, `clap`, `lowTom`, `rim`, `fmPerc`), custom WAV/AIFF/MP3/OGG/FLAC playback, per-voice lowpass (80Hz–18kHz) + ADSR, stereo convolution reverb (`1.7s`, decay `2.4`), dotted-8th feedback delay (`3200Hz` LP), bus compressor (`-10dB`, `4:1`). |
-| **Step Sequencer** | `Source/Sequencer/SequencerTypes.h`, `PatternPresets.h`, `SequencerEngine.{h,cpp}` | Polymetric `16/32/64`-step lanes, smart bar tiling, `Copy → Next`, swing, Speed Dial `SHIFT` mode (`CC 81`), Follow Playhead, 5 starter presets, Saved Pattern Bank JSON export/import, and DAW state save/restore. |
-| **Plugin Processor** | `Source/PluginProcessor.{h,cpp}` | `AudioProcessorValueTreeState` (DAW-automatable BPM, Swing, Crossfader, Master Volume, FX Return, and all 8×8 track params), host playhead sync, lock-free FIFOs, overlap-safe LED restore timers, and `CC 80` beat ring pulse. |
-| **1:1 Native UI** | `Source/PluginEditor.{h,cpp}`, `Source/UI/*` | Identical zinc-950/900/800 + amber-400/cyan-400/emerald-400/rose-500 theme, 11-LED collar rotary encoders, 16-LED hardware mirror strip, BPM-synced pulse/glow step pads, velocity lane, 8-lane matrix, Live Signal Monitor, Virtual Controller, Config Editor, and LaunchDaemon Generator. |
+| **Step Sequencer** | `Source/Sequencer/SequencerTypes.h`, `PatternPresets.h`, `SequencerEngine.{h,cpp}` | Polymetric `16/32/64`-step lanes, smart bar tiling, `Copy → Next`, swing, Speed Dial `SHIFT` mode (`CC 81`), Follow Playhead, 5 starter presets, Saved Pattern Bank (with Pattern Name + Project/Track Title) JSON export/import, and DAW state save/restore. |
+| **Plugin Processor** | `Source/PluginProcessor.{h,cpp}` | `AudioProcessorValueTreeState`, **always-on** DAW host sync (live tempo, PPQ-locked playhead, start/stop, loop/seek re-sync), lock-free FIFOs, overlap-safe LED restore timers, and `CC 80` beat ring pulse. |
+| **1:1 Native UI** | `Source/PluginEditor.{h,cpp}`, `Source/UI/*` | Identical zinc-950/900/800 + amber-400/cyan-400/emerald-400/rose-500 theme, 11-LED collar rotary encoders, 16-LED hardware mirror strip, BPM-synced pulse/glow step pads, velocity lane, 8-lane matrix, Live Signal Monitor, Virtual Controller, Config Editor, LaunchDaemon Generator, interactive **Help** hardware outline diagram, and hover tooltips on all controls. |
 
 ---
 
@@ -66,6 +66,20 @@ chmod +x build_linux.sh
 cmake -S . -B build -DJUCE_DIR=/path/to/JUCE
 cmake --build build --config Release
 ```
+
+---
+
+## IMPORTANT: Disable Novation Nocturn in Your DAW's MIDI Settings
+
+Before loading this plugin in **Ableton Live, Logic Pro, Cubase, FL Studio, Bitwig, Studio One, or Reaper**:
+
+1. Open your DAW's **MIDI / Control Surfaces Preferences**.
+2. **DISABLE both MIDI Input and MIDI Output** for **Novation Nocturn / autocrap** (do **not** enable Track, Sync, or Remote for it).
+3. Load **Novation Nocturn Autocrap** on a stereo instrument track and select the Nocturn port inside the plugin header (or click **Connect MIDI**).
+
+> **Why?** The plugin opens a direct bidirectional MIDI connection to the Nocturn hardware for real-time knob feedback, running-light step LEDs, and `SHIFT` overlays. If your DAW also enables the Nocturn in its MIDI settings, the DAW claims the MIDI connection and causes a **controller / port conflict error**.
+
+**Host Tempo & Transport:** In VST3/AU mode, DAW sync is **always enabled**—BPM (including live tempo changes and fractional tempos), Start/Stop, loops, and seeks automatically follow your host playhead. In **Standalone** mode, internal tempo and Play/Stop are available directly.
 
 ---
 

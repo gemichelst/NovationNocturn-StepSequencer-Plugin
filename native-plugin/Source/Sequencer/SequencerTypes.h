@@ -117,6 +117,7 @@ struct SavedPattern
 {
     juce::String id;
     juce::String name;
+    juce::String projectTitle;
     juce::String savedAt;
     int          bpm = 124;
     int          swing = 12;

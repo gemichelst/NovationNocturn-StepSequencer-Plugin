@@ -132,6 +132,8 @@ target_sources(NovationNocturnAutocrap PRIVATE
     Source/UI/ConfigEditorComponent.cpp
     Source/UI/LaunchDaemonComponent.h
     Source/UI/LaunchDaemonComponent.cpp
+    Source/UI/HelpComponent.h
+    Source/UI/HelpComponent.cpp
 )
 
 target_include_directories(NovationNocturnAutocrap PRIVATE Source)

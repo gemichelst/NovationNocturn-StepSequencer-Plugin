@@ -147,4 +147,39 @@ void NocturnLookAndFeel::drawScrollbar(juce::Graphics& g, juce::ScrollBar&,
         g.fillRoundedRectangle(static_cast<float>(thumbStart), static_cast<float>(y + 1), static_cast<float>(thumbSize), static_cast<float>(height - 2), 4.0f);
 }
 
+juce::Rectangle<int> NocturnLookAndFeel::getTooltipBounds(const juce::String& tipText,
+                                                          juce::Point<int> screenPos,
+                                                          juce::Rectangle<int> parentArea)
+{
+    juce::AttributedString s;
+    s.setJustification(juce::Justification::left);
+    s.append(tipText, theme::uiFont(11.5f), theme::kZinc100);
+
+    juce::TextLayout tl;
+    tl.createLayoutWithBalancedLineLengths(s, 360.0f);
+
+    const int w = static_cast<int>(tl.getWidth()) + 20;
+    const int h = static_cast<int>(tl.getHeight()) + 14;
+
+    return juce::Rectangle<int>(screenPos.x, screenPos.y + 20, w, h)
+        .constrainedWithin(parentArea.reduced(6));
+}
+
+void NocturnLookAndFeel::drawTooltip(juce::Graphics& g, const juce::String& text, int width, int height)
+{
+    const juce::Rectangle<float> r(0.5f, 0.5f, static_cast<float>(width) - 1.0f, static_cast<float>(height) - 1.0f);
+    g.setColour(theme::kZinc950.withAlpha(0.97f));
+    g.fillRoundedRectangle(r, 8.0f);
+    g.setColour(theme::kAmber400.withAlpha(0.65f));
+    g.drawRoundedRectangle(r, 8.0f, 1.1f);
+
+    juce::AttributedString s;
+    s.setJustification(juce::Justification::left);
+    s.append(text, theme::uiFont(11.5f), theme::kZinc100);
+
+    juce::TextLayout tl;
+    tl.createLayoutWithBalancedLineLengths(s, static_cast<float>(std::max(120, width - 20)));
+    tl.draw(g, juce::Rectangle<float>(10.0f, 7.0f, static_cast<float>(width - 20), static_cast<float>(height - 14)));
+}
+
 } // namespace nocturn

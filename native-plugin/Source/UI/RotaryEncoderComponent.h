@@ -12,7 +12,8 @@ namespace nocturn
  * - Drag vertically (sensitivity 0.85), scroll wheel step (3, Shift=1), double-click to zero
  * - Amber or Cyan accent, touch indicator dot, optional modeLabel
  */
-class RotaryEncoderComponent : public juce::Component
+class RotaryEncoderComponent : public juce::Component,
+                               public juce::SettableTooltipClient
 {
 public:
     enum class Size { Medium, Large };

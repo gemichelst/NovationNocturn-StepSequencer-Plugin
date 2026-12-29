@@ -14,7 +14,7 @@
 namespace nocturn
 {
 
-enum class ActiveTab { Sequencer = 0, Controller, Config, Daemon };
+enum class ActiveTab { Sequencer = 0, Controller, Config, Daemon, Help };
 
 class NovationNocturnProcessor : public juce::AudioProcessor,
                                  private juce::Timer
@@ -79,7 +79,7 @@ public:
     void handleXfaderChange(int value);
     void handleXfaderTouch(bool touched);
     void handleSelectPatternPreset(const juce::String& presetId);
-    void handleSavePattern(const juce::String& name);
+    void handleSavePattern(const juce::String& name, const juce::String& projectTitle = {});
     void handleLoadSavedPattern(const juce::String& id);
 
     // Virtual Controller tab state & handlers
@@ -122,7 +122,8 @@ public:
     void setMidiNotice(const juce::String& msg);
     void clearMidiNotice();
     void connectPreferredMidi();
-    bool isSyncToHost() const noexcept { return syncToHost_.load(); }
+    bool isStandalone() const noexcept { return wrapperType == wrapperType_Standalone; }
+    bool isSyncToHost() const noexcept { return !isStandalone(); }
     void setSyncToHost(bool sync);
     void handleTogglePlayRequest();
 

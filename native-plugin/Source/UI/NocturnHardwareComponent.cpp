@@ -31,6 +31,8 @@ NocturnHardwareComponent::NocturnHardwareComponent(NovationNocturnProcessor& pro
         {
             proc_.handleKnobTouch(i, t);
         };
+        knobs_[static_cast<size_t>(i)]->setTooltip("Virtual K" + juce::String(i + 1) + " (CC " + juce::String(64 + i)
+            + ", Touch CC " + juce::String(95 + i) + "): Drag up/down to send MIDI CC and log to Signal Monitor.");
         addAndMakeVisible(*knobs_[static_cast<size_t>(i)]);
     }
 
@@ -38,6 +40,7 @@ NocturnHardwareComponent::NocturnHardwareComponent(NovationNocturnProcessor& pro
     {
         auto& b = buttons_[static_cast<size_t>(i)];
         b.setButtonText("B" + juce::String(i + 1) + "\nCC " + juce::String(112 + i));
+        b.setTooltip("Virtual Button B" + juce::String(i + 1) + " (CC " + juce::String(112 + i) + "): Click to send button press/toggle.");
         b.onClick = [this, i]()
         {
             proc_.setVirtualButton(i, true);
@@ -54,8 +57,10 @@ NocturnHardwareComponent::NocturnHardwareComponent(NovationNocturnProcessor& pro
         proc_.handleXfaderChange(static_cast<int>(xfaderSlider_.getValue()));
         repaint();
     };
+    xfaderSlider_.setTooltip("Virtual Crossfader (8-bit seq [72, 73], range 0-255): sweeps the selected performance target.");
     addAndMakeVisible(xfaderSlider_);
 
+    xfaderTouchBtn_.setTooltip("Crossfader Touch Sensor (CC 83): toggles touch state in the Signal Monitor.");
     xfaderTouchBtn_.onClick = [this]()
     {
         const bool next = !proc_.getVirtualXfaderTouched();
@@ -66,10 +71,12 @@ NocturnHardwareComponent::NocturnHardwareComponent(NovationNocturnProcessor& pro
 
     speedDial_ = std::make_unique<RotaryEncoderComponent>(
         RotaryEncoderComponent::Size::Large, RotaryEncoderComponent::Accent::Cyan);
+    speedDial_->setTooltip("Virtual Speed Dial (CC 74 / LED CC 80): drag to send Speed Dial CC values.");
     speedDial_->onChange = [this](int val, int delta) { proc_.setVirtualSpeedDial(val, delta); };
     speedDial_->onTouchChange = [this](bool t) { proc_.setVirtualSpeedDialTouch(t); };
     addAndMakeVisible(*speedDial_);
 
+    speedDialBtn_.setTooltip("Virtual Speed Dial Push (CC 81): toggles push button state.");
     speedDialBtn_.onClick = [this]()
     {
         const bool next = !proc_.getVirtualSpeedDialButton();

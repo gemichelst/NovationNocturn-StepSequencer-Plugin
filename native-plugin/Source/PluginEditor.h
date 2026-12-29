@@ -9,6 +9,7 @@
 #include "UI/SignalMonitorComponent.h"
 #include "UI/ConfigEditorComponent.h"
 #include "UI/LaunchDaemonComponent.h"
+#include "UI/HelpComponent.h"
 
 namespace nocturn
 {
@@ -47,7 +48,7 @@ private:
 
     // Top bar
     juce::TextButton                brandBtn_ { "Novation Nocturn" };
-    std::array<juce::TextButton, 4> navBtns_;
+    std::array<juce::TextButton, 5> navBtns_;
     juce::TextButton                connectMidiBtn_ { "Connect MIDI" };
     juce::ComboBox                  midiPortCombo_;
     juce::TextButton                dismissNoticeBtn_ { "Dismiss" };
@@ -60,6 +61,8 @@ private:
     SignalMonitorComponent    signalMonitor_;
     ConfigEditorComponent     configComp_;
     LaunchDaemonComponent     daemonComp_;
+    HelpComponent             helpComp_;
+    juce::TooltipWindow       tooltipWindow_ { this, 300 };
 
     int lastTickCounter_ = 0;
 

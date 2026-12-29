@@ -11,7 +11,8 @@ NovationNocturnEditor::NovationNocturnEditor(NovationNocturnProcessor& p)
       hardwareComp_(p),
       signalMonitor_(p),
       configComp_(p),
-      daemonComp_(p)
+      daemonComp_(p),
+      helpComp_(p)
 {
     setLookAndFeel(&lnf_);
     setResizable(true, true);
@@ -23,15 +24,24 @@ NovationNocturnEditor::NovationNocturnEditor(NovationNocturnProcessor& p)
     brandBtn_.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
     brandBtn_.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
     brandBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc100);
+    brandBtn_.setTooltip("Return to the Step Sequencer view.");
     brandBtn_.onClick = [this]() { selectTab(ActiveTab::Sequencer); };
     addAndMakeVisible(brandBtn_);
 
     // Nav tabs
-    const char* navLabels[4] = { "Sequencer", "Controller", "Config", "Daemon" };
-    for (int i = 0; i < 4; ++i)
+    const char* navLabels[5] = { "Sequencer", "Controller", "Config", "Daemon", "Help" };
+    const char* navTips[5] = {
+        "Step Sequencer: 16/32/64-step polymetric drum machine synced to your DAW host.",
+        "Virtual Controller: test knobs, touch sensors, buttons, Speed Dial, and crossfader.",
+        "Config & Mappings: edit nocturn-midi.json / OSC mappings and inspect expanded controls.",
+        "LaunchDaemon: generate macOS plist and startup wrapper for autocrap.",
+        "Help: interactive Novation Nocturn outline, control guide, and DAW MIDI setup notes."
+    };
+    for (int i = 0; i < 5; ++i)
     {
         auto& b = navBtns_[static_cast<size_t>(i)];
         b.setButtonText(navLabels[i]);
+        b.setTooltip(navTips[i]);
         b.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
         b.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
         b.onClick = [this, i]() { selectTab(static_cast<ActiveTab>(i)); };
@@ -69,12 +79,14 @@ NovationNocturnEditor::NovationNocturnEditor(NovationNocturnProcessor& p)
     dismissNoticeBtn_.onClick = [this]() { proc_.clearMidiNotice(); resized(); repaint(); };
     addAndMakeVisible(dismissNoticeBtn_);
 
-    // Content viewport
+    connectMidiBtn_.setTooltip("Connect directly to the Novation Nocturn / autocrap MIDI port. Keep Nocturn DISABLED in your DAW MIDI settings.");
+    midiPortCombo_.setTooltip("Select the MIDI output port used for bidirectional Nocturn LED feedback.");
     content_.addAndMakeVisible(sequencerComp_);
     content_.addAndMakeVisible(hardwareComp_);
     content_.addAndMakeVisible(signalMonitor_);
     content_.addAndMakeVisible(configComp_);
     content_.addAndMakeVisible(daemonComp_);
+    content_.addAndMakeVisible(helpComp_);
     viewport_.setViewedComponent(&content_, false);
     viewport_.setScrollBarsShown(true, false);
     addAndMakeVisible(viewport_);
@@ -98,8 +110,9 @@ void NovationNocturnEditor::selectTab(ActiveTab tab)
     signalMonitor_.setVisible(tab == ActiveTab::Sequencer || tab == ActiveTab::Controller);
     configComp_.setVisible(tab == ActiveTab::Config);
     daemonComp_.setVisible(tab == ActiveTab::Daemon);
+    helpComp_.setVisible(tab == ActiveTab::Help);
 
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         const bool active = (static_cast<int>(tab) == i);
         navBtns_[static_cast<size_t>(i)].setColour(juce::TextButton::textColourOffId,
@@ -110,6 +123,7 @@ void NovationNocturnEditor::selectTab(ActiveTab tab)
     if (tab == ActiveTab::Controller) hardwareComp_.refresh();
     if (tab == ActiveTab::Config) configComp_.refresh();
     if (tab == ActiveTab::Daemon) daemonComp_.refresh();
+    if (tab == ActiveTab::Help) helpComp_.repaint();
     signalMonitor_.refresh();
     resized();
     repaint();
@@ -220,12 +234,12 @@ void NovationNocturnEditor::resized()
     // Header controls
     brandBtn_.setBounds(40, 14, 152, 32);
 
-    const int navTotalW = 4 * 96;
+    const int navTotalW = 5 * 88;
     int nx = (w - navTotalW) / 2;
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
-        navBtns_[static_cast<size_t>(i)].setBounds(nx, 14, 92, 32);
-        nx += 96;
+        navBtns_[static_cast<size_t>(i)].setBounds(nx, 14, 84, 32);
+        nx += 88;
     }
 
     connectMidiBtn_.setBounds(w - 144, 14, 124, 32);
@@ -263,11 +277,17 @@ void NovationNocturnEditor::resized()
         configComp_.setBounds(padX, 14, innerW, ch);
         content_.setSize(w - 12, ch + 28);
     }
-    else
+    else if (tab == ActiveTab::Daemon)
     {
         const int dh = std::max(640, vpH - 28);
         daemonComp_.setBounds(padX, 14, innerW, dh);
         content_.setSize(w - 12, dh + 28);
+    }
+    else
+    {
+        const int hh = std::max(helpComp_.getPreferredHeight(), vpH - 28);
+        helpComp_.setBounds(padX, 14, innerW, hh);
+        content_.setSize(w - 12, hh + 28);
     }
 }
 

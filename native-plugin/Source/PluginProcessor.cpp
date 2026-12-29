@@ -130,7 +130,10 @@ void NovationNocturnProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         }
     }
 
-    // 3. Advance sample-accurate polymetric sequencer clock (PPQ-locked when host sync is active)
+    const bool isDawPlugin = (wrapperType != wrapperType_Standalone);
+    const bool alwaysSyncToHost = isDawPlugin;
+
+    // 3. Advance sample-accurate polymetric sequencer clock (always PPQ-locked in VST3/AU hosts)
     sequencer_.advanceClock(currentSampleRate_,
                             buffer.getNumSamples(),
                             hasHostPlayHead,
@@ -139,7 +142,7 @@ void NovationNocturnProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
                             hostBpm,
                             hasHostPpq,
                             hostPpq,
-                            syncToHost_.load(),
+                            alwaysSyncToHost,
                             scratchHits_,
                             scratchVisuals_);
 
@@ -714,10 +717,12 @@ void NovationNocturnProcessor::handleSelectPatternPreset(const juce::String& pre
     syncHardwareLeds(true);
 }
 
-void NovationNocturnProcessor::handleSavePattern(const juce::String& name)
+void NovationNocturnProcessor::handleSavePattern(const juce::String& name, const juce::String& projectTitle)
 {
-    sequencer_.saveCurrentPattern(name);
-    setMidiNotice("Saved pattern \"" + (name.trim().isNotEmpty() ? name.trim() : juce::String("Pattern")) + "\" in plugin state.");
+    sequencer_.saveCurrentPattern(name, projectTitle);
+    const juce::String pName = name.trim().isNotEmpty() ? name.trim() : juce::String("Pattern");
+    const juce::String proj = projectTitle.trim();
+    setMidiNotice("Saved pattern \"" + pName + "\"" + (proj.isNotEmpty() ? (" (" + proj + ")") : juce::String{}) + " in plugin state.");
 }
 
 void NovationNocturnProcessor::handleLoadSavedPattern(const juce::String& id)
@@ -1009,20 +1014,17 @@ void NovationNocturnProcessor::connectPreferredMidi()
 
 void NovationNocturnProcessor::setSyncToHost(bool sync)
 {
-    syncToHost_.store(sync);
-    if (!sync)
-    {
-        // Clean handoff to internal transport when disabling DAW sync
-        sequencer_.setPlaying(false);
+    const bool effective = isStandalone() ? false : true;
+    syncToHost_.store(effective || sync);
+    if (!effective)
         clearMidiNotice();
-    }
 }
 
 void NovationNocturnProcessor::handleTogglePlayRequest()
 {
-    if (sequencer_.isHostSyncActive())
+    if (!isStandalone() || sequencer_.isHostSyncActive())
     {
-        setMidiNotice("Synced to DAW transport — press Play/Stop in your host or uncheck DAW Sync.");
+        setMidiNotice("Always synced to DAW host transport — press Play/Stop in your DAW.");
         return;
     }
     sequencer_.togglePlay();
@@ -1057,7 +1059,9 @@ void NovationNocturnProcessor::setStateInformation(const void* data, int sizeInB
     if (root->hasProperty("configJson"))
         updateConfigJson(root->getProperty("configJson").toString());
     if (root->hasProperty("syncToHost"))
-        syncToHost_.store(static_cast<bool>(root->getProperty("syncToHost")));
+        syncToHost_.store(isStandalone() ? false : true);
+    else
+        syncToHost_.store(!isStandalone());
 }
 
 juce::AudioProcessorEditor* NovationNocturnProcessor::createEditor()
