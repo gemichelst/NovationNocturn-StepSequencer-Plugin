@@ -160,7 +160,7 @@ bool NovationNocturnEditor::keyPressed(const juce::KeyPress& key)
 {
     if (key == juce::KeyPress::spaceKey)
     {
-        proc_.getSequencer().togglePlay();
+        proc_.handleTogglePlayRequest();
         sequencerComp_.refresh(false);
         return true;
     }

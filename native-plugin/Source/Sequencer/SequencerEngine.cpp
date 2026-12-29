@@ -589,8 +589,12 @@ void SequencerEngine::fromStateVar(const juce::var& v)
 
 void SequencerEngine::advanceClock(double sampleRate,
                                    int numSamples,
+                                   bool hasHostPlayHead,
                                    bool hostPlaying,
+                                   bool hasHostBpm,
                                    double hostBpm,
+                                   bool hasHostPpq,
+                                   double hostPpq,
                                    bool syncToHost,
                                    std::vector<StepHit>& outHits,
                                    std::vector<VisualStepEvent>& outVisualEvents)
@@ -598,26 +602,32 @@ void SequencerEngine::advanceClock(double sampleRate,
     outHits.clear();
     outVisualEvents.clear();
 
-    const bool playing = syncToHost ? (isPlaying_.load() || hostPlaying) : isPlaying_.load();
+    const bool useHostSync = syncToHost && hasHostPlayHead;
+    hostSyncActive_.store(useHostSync);
+
+    const double activeBpm = (useHostSync && hasHostBpm && hostBpm > 20.0)
+        ? juce::jlimit(20.0, 400.0, hostBpm)
+        : static_cast<double>(bpm_.load());
+    effectiveBpm_.store(activeBpm);
+
+    // Standard VST3/AU behavior: when synced to a DAW host playhead, start/stop follows the host 1:1.
+    const bool playing = useHostSync ? hostPlaying : isPlaying_.load();
+    effectivePlaying_.store(playing);
+
     if (!playing)
     {
+        if (wasPlaying_)
+            currentStep_.store(-1);
         wasPlaying_ = false;
+        wasHostPpq_ = false;
         sampleAccum_ = 0.0;
         nextGlobalStep_ = 0;
+        expectedNextPpq_ = 0.0;
         return;
     }
 
-    if (!wasPlaying_)
-    {
-        wasPlaying_ = true;
-        sampleAccum_ = 0.0;
-        nextGlobalStep_ = 0;
-    }
-
-    const double activeBpm = (syncToHost && hostPlaying && hostBpm > 20.0)
-        ? hostBpm
-        : static_cast<double>(bpm_.load());
-    const double sixteenthSec = 60.0 / std::max(40.0, activeBpm) / 4.0;
+    const double safeRate = std::max(1.0, sampleRate);
+    const double sixteenthSec = 60.0 / std::max(20.0, activeBpm) / 4.0;
     const double swingRatio = static_cast<double>(swing_.load()) / 100.0;
 
     std::array<SampleTrack, 8> snap;
@@ -625,6 +635,95 @@ void SequencerEngine::advanceClock(double sampleRate,
         const juce::ScopedTryLock sl(lock_);
         if (!sl.isLocked()) return;
         snap = tracks_;
+    }
+
+    auto emitStep = [&](int step, int sampleOffset, double stepDurSec)
+    {
+        currentStep_.store(step);
+        outVisualEvents.push_back({ step, stepDurSec });
+
+        for (size_t ti = 0; ti < 8; ++ti)
+        {
+            const auto& t = snap[ti];
+            const int localIdx = step % t.lengthInt();
+            if (!t.muted && t.steps[static_cast<size_t>(localIdx)])
+            {
+                outHits.push_back({ static_cast<int>(ti), sampleOffset, t.velocities[static_cast<size_t>(localIdx)] });
+            }
+        }
+    };
+
+    // Preferred DAW path: lock tightly to host PPQ beat position with drift-free swung 16ths
+    if (useHostSync && hasHostPpq && numSamples > 0)
+    {
+        const double beatsPerSec = activeBpm / 60.0;
+        const double blockBeats = (static_cast<double>(numSamples) / safeRate) * beatsPerSec;
+        const double ppqStart = hostPpq;
+        const double ppqEnd = ppqStart + std::max(0.0, blockBeats);
+
+        auto stepStartPpq = [swingRatio](int64_t stepIdx) -> double
+        {
+            const int64_t pairIdx = (stepIdx >= 0) ? (stepIdx / 2) : ((stepIdx - 1) / 2);
+            const bool isOdd = (stepIdx & 1) != 0;
+            const double pairBase = static_cast<double>(pairIdx) * 0.5;
+            return isOdd ? (pairBase + 0.25 * (1.0 + swingRatio * 0.5)) : pairBase;
+        };
+
+        auto stepDurationPpq = [swingRatio](int64_t stepIdx) -> double
+        {
+            const bool isOdd = (stepIdx & 1) != 0;
+            return isOdd ? (0.25 * (1.0 - swingRatio * 0.5)) : (0.25 * (1.0 + swingRatio * 0.5));
+        };
+
+        auto stepIndexAtOrAfter = [&stepStartPpq](double ppq) -> int64_t
+        {
+            const double target = ppq - 1e-5;
+            const int64_t approxPair = static_cast<int64_t>(std::floor(target / 0.5));
+            int64_t idx = approxPair * 2;
+            while (stepStartPpq(idx) < target)
+                ++idx;
+            return idx;
+        };
+
+        if (!wasPlaying_ || !wasHostPpq_ || std::abs(ppqStart - expectedNextPpq_) > 0.05)
+        {
+            wasPlaying_ = true;
+            wasHostPpq_ = true;
+            nextPpqStep_ = stepIndexAtOrAfter(ppqStart);
+        }
+
+        // Guard against any extreme edge case by bounding steps emitted per buffer
+        int guard = 0;
+        while (guard++ < 32)
+        {
+            const double stepPpq = stepStartPpq(nextPpqStep_);
+            if (stepPpq >= ppqEnd)
+                break;
+
+            const double deltaBeats = stepPpq - ppqStart;
+            const int sampleOffset = juce::jlimit(
+                0,
+                numSamples - 1,
+                static_cast<int>(std::llround((deltaBeats / beatsPerSec) * safeRate)));
+
+            const int globalStep = static_cast<int>(((nextPpqStep_ % protocol::kMaxSteps) + protocol::kMaxSteps) % protocol::kMaxSteps);
+            const double stepDurSec = std::max(0.04, stepDurationPpq(nextPpqStep_) / beatsPerSec);
+
+            emitStep(globalStep, sampleOffset, stepDurSec);
+            ++nextPpqStep_;
+        }
+
+        expectedNextPpq_ = ppqEnd;
+        return;
+    }
+
+    // Fallback path: internal free-running accumulator (Standalone, DAW Sync off, or host without PPQ)
+    if (!wasPlaying_ || wasHostPpq_)
+    {
+        wasPlaying_ = true;
+        wasHostPpq_ = false;
+        sampleAccum_ = 0.0;
+        nextGlobalStep_ = 0;
     }
 
     int cursor = 0;
@@ -638,20 +737,9 @@ void SequencerEngine::advanceClock(double sampleRate,
                                                isEven ? sixteenthSec * (1.0 + swingRatio * 0.5)
                                                       : sixteenthSec * (1.0 - swingRatio * 0.5));
 
-            currentStep_.store(step);
-            outVisualEvents.push_back({ step, stepDurSec });
+            emitStep(step, cursor, stepDurSec);
 
-            for (size_t ti = 0; ti < 8; ++ti)
-            {
-                const auto& t = snap[ti];
-                const int localIdx = step % t.lengthInt();
-                if (!t.muted && t.steps[static_cast<size_t>(localIdx)])
-                {
-                    outHits.push_back({ static_cast<int>(ti), cursor, t.velocities[static_cast<size_t>(localIdx)] });
-                }
-            }
-
-            sampleAccum_ += stepDurSec * sampleRate;
+            sampleAccum_ += stepDurSec * safeRate;
             nextGlobalStep_ = (nextGlobalStep_ + 1) % protocol::kMaxSteps;
         }
 

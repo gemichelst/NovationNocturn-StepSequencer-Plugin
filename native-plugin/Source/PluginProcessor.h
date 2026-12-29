@@ -123,7 +123,8 @@ public:
     void clearMidiNotice();
     void connectPreferredMidi();
     bool isSyncToHost() const noexcept { return syncToHost_.load(); }
-    void setSyncToHost(bool sync) { syncToHost_.store(sync); }
+    void setSyncToHost(bool sync);
+    void handleTogglePlayRequest();
 
     // Callbacks triggered by incoming MIDI (host or device)
     void processIncomingMidiCc(int channelOneBased, int ccNum, int value, const juce::String& sourceName);
@@ -195,7 +196,8 @@ private:
 
     // Active tab & notices
     std::atomic<ActiveTab> activeTab_  { ActiveTab::Sequencer };
-    std::atomic<bool>      syncToHost_ { false };
+    std::atomic<bool>      syncToHost_ { true };
+    bool                   wasEffectivePlaying_ = false;
     mutable juce::CriticalSection logLock_;
     std::deque<SignalLogEntry>    logs_;
     uint64_t                      logSeq_ = 0;

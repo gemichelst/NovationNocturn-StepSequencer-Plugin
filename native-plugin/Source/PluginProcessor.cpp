@@ -97,28 +97,53 @@ void NovationNocturnProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     }
     midiMessages.clear();
 
-    // 2. Host transport sync (if enabled)
+    // 2. Host transport & tempo sync (standard VST3/AU behavior; ON by default in DAWs)
+    bool hasHostPlayHead = false;
     bool hostPlaying = false;
+    bool hasHostBpm = false;
     double hostBpm = static_cast<double>(sequencer_.getBpm());
-    if (auto* ph = getPlayHead())
+    bool hasHostPpq = false;
+    double hostPpq = 0.0;
+
+    if (wrapperType != wrapperType_Standalone)
     {
-        if (auto pos = ph->getPosition())
+        if (auto* ph = getPlayHead())
         {
-            hostPlaying = pos->getIsPlaying();
-            if (auto b = pos->getBpm())
-                hostBpm = *b;
+            if (auto pos = ph->getPosition())
+            {
+                hasHostPlayHead = true;
+                hostPlaying = pos->getIsPlaying();
+                if (auto b = pos->getBpm())
+                {
+                    if (*b > 20.0)
+                    {
+                        hostBpm = *b;
+                        hasHostBpm = true;
+                    }
+                }
+                if (auto p = pos->getPpqPosition())
+                {
+                    hostPpq = *p;
+                    hasHostPpq = true;
+                }
+            }
         }
     }
-    drumEngine_.setBpm(syncToHost_.load() && hostPlaying ? hostBpm : sequencer_.getBpm());
 
-    // 3. Advance sample-accurate polymetric sequencer clock
+    // 3. Advance sample-accurate polymetric sequencer clock (PPQ-locked when host sync is active)
     sequencer_.advanceClock(currentSampleRate_,
                             buffer.getNumSamples(),
+                            hasHostPlayHead,
                             hostPlaying,
+                            hasHostBpm,
                             hostBpm,
+                            hasHostPpq,
+                            hostPpq,
                             syncToHost_.load(),
                             scratchHits_,
                             scratchVisuals_);
+
+    drumEngine_.setBpm(sequencer_.getEffectiveBpm());
 
     const auto tracks = sequencer_.getTracksSnapshot();
     for (const auto& hit : scratchHits_)
@@ -328,6 +353,16 @@ void NovationNocturnProcessor::testLedSweep()
 void NovationNocturnProcessor::timerCallback()
 {
     const int64_t nowMs = juce::Time::currentTimeMillis();
+
+    // Detect transport stop edge (including DAW host stop) to restore clean Nocturn LEDs
+    const bool nowEffectivePlaying = sequencer_.isEffectivePlaying();
+    if (wasEffectivePlaying_ && !nowEffectivePlaying)
+    {
+        gateRestoreDeadlineMs_.fill(0);
+        dialRestoreDeadlineMs_ = 0;
+        syncHardwareLeds(false);
+    }
+    wasEffectivePlaying_ = nowEffectivePlaying;
 
     // 1. Drain incoming host MIDI CC events
     int inReady = inMidiFifo_.getNumReady();
@@ -579,7 +614,7 @@ void NovationNocturnProcessor::handleSequencerSpeedDialButton(bool pressed)
         sequencer_.setShiftActive(false);
         syncHardwareLeds(false, -1, 0);
         if (heldMs < protocol::kShiftTapMaxMs && !used)
-            sequencer_.togglePlay();
+            handleTogglePlayRequest();
     }
     pushLog(true, NocturnMappingEngine::findControl(expandedControls_, "speedDialButton"),
             "speedDialButton", pressed ? 127 : 0);
@@ -735,7 +770,7 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
         {
             sequencer_.setSelectedSample(idx);
             syncHardwareLeds(true);
-            if (!sequencer_.isPlaying()) auditionSample(idx);
+            if (!sequencer_.isEffectivePlaying()) auditionSample(idx);
         }
         pushLog(true, NocturnMappingEngine::findControl(expandedControls_, "knob" + juce::String(idx) + "Touch"),
                 "knob" + juce::String(idx) + "Touch", value, 0, ccNum, channelOneBased);
@@ -970,6 +1005,27 @@ void NovationNocturnProcessor::connectPreferredMidi()
     {
         setMidiNotice(msg);
     }
+}
+
+void NovationNocturnProcessor::setSyncToHost(bool sync)
+{
+    syncToHost_.store(sync);
+    if (!sync)
+    {
+        // Clean handoff to internal transport when disabling DAW sync
+        sequencer_.setPlaying(false);
+        clearMidiNotice();
+    }
+}
+
+void NovationNocturnProcessor::handleTogglePlayRequest()
+{
+    if (sequencer_.isHostSyncActive())
+    {
+        setMidiNotice("Synced to DAW transport — press Play/Stop in your host or uncheck DAW Sync.");
+        return;
+    }
+    sequencer_.togglePlay();
 }
 
 void NovationNocturnProcessor::getStateInformation(juce::MemoryBlock& destData)

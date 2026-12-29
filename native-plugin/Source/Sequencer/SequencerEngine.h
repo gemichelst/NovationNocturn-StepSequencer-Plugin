@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <vector>
 #include "SequencerTypes.h"
@@ -30,8 +31,11 @@ public:
     bool isFollowPlayhead() const noexcept { return followPlayhead_.load(); }
     bool isShiftActive() const noexcept { return shiftActive_.load(); }
     bool isPlaying() const noexcept { return isPlaying_.load(); }
+    bool isEffectivePlaying() const noexcept { return effectivePlaying_.load(); }
+    bool isHostSyncActive() const noexcept { return hostSyncActive_.load(); }
     int getCurrentStep() const noexcept { return currentStep_.load(); }
     int getBpm() const noexcept { return bpm_.load(); }
+    double getEffectiveBpm() const noexcept { return effectiveBpm_.load(); }
     int getSwing() const noexcept { return swing_.load(); }
     int getXfaderValue() const noexcept { return xfaderValue_.load(); }
     CrossfaderTarget getXfaderTarget() const noexcept { return xfaderTarget_.load(); }
@@ -96,8 +100,12 @@ public:
 
     void advanceClock(double sampleRate,
                       int numSamples,
+                      bool hasHostPlayHead,
                       bool hostPlaying,
+                      bool hasHostBpm,
                       double hostBpm,
+                      bool hasHostPpq,
+                      double hostPpq,
                       bool syncToHost,
                       std::vector<StepHit>& outHits,
                       std::vector<VisualStepEvent>& outVisualEvents);
@@ -117,16 +125,22 @@ private:
     std::atomic<bool>             followPlayhead_    { true };
     std::atomic<bool>             shiftActive_       { false };
     std::atomic<bool>             isPlaying_         { false };
+    std::atomic<bool>             effectivePlaying_  { false };
+    std::atomic<bool>             hostSyncActive_    { false };
     std::atomic<int>              currentStep_       { -1 };
     std::atomic<int>              bpm_               { 124 };
+    std::atomic<double>           effectiveBpm_      { 124.0 };
     std::atomic<int>              swing_             { 12 };
     std::atomic<int>              xfaderValue_       { 48 };
     std::atomic<CrossfaderTarget> xfaderTarget_      { CrossfaderTarget::Swing };
 
     // Audio-thread clock state
-    double sampleAccum_ = 0.0;
-    int    nextGlobalStep_ = 0;
-    bool   wasPlaying_ = false;
+    double  sampleAccum_     = 0.0;
+    int     nextGlobalStep_  = 0;
+    bool    wasPlaying_      = false;
+    bool    wasHostPpq_      = false;
+    int64_t nextPpqStep_     = 0;
+    double  expectedNextPpq_ = 0.0;
 };
 
 } // namespace nocturn

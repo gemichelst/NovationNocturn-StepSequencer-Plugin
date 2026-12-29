@@ -1,5 +1,6 @@
 #include "StepSequencerComponent.h"
 #include "Theme.h"
+#include <cmath>
 
 namespace nocturn
 {
@@ -10,7 +11,7 @@ StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
     // Transport bar
     playBtn_.onClick = [this]()
     {
-        proc_.getSequencer().togglePlay();
+        proc_.handleTogglePlayRequest();
         refresh();
     };
     addAndMakeVisible(playBtn_);
@@ -424,7 +425,7 @@ void StepSequencerComponent::updatePulseAnimation()
         lastAnimatedStep_ = sig;
         stepHitTimeMs_ = juce::Time::currentTimeMillis();
     }
-    const double sixteenthMs = (60.0 / std::max(40, seq.getBpm()) / 4.0) * 1000.0;
+    const double sixteenthMs = (60.0 / std::max(20.0, seq.getEffectiveBpm()) / 4.0) * 1000.0;
     const double pulseDur = juce::jlimit(140.0, 420.0, sixteenthMs * 1.35);
     const double elapsed = static_cast<double>(juce::Time::currentTimeMillis() - stepHitTimeMs_);
     pulsePhase_ = static_cast<float>(juce::jlimit(0.0, 1.0, 1.0 - elapsed / pulseDur));
@@ -441,15 +442,21 @@ void StepSequencerComponent::refresh(bool forceLayout)
     const auto& attr = getKnobAttributes()[static_cast<size_t>(attrIdx)];
     const auto& activeTrack = tracks[static_cast<size_t>(sel)];
     const bool shift = seq.isShiftActive();
-    const bool playing = seq.isPlaying();
+    const bool hostSyncActive = seq.isHostSyncActive();
+    const bool playing = seq.isEffectivePlaying();
+    const double effBpm = seq.getEffectiveBpm();
     const auto chase = seq.getChaseSettings();
 
     playBtn_.setButtonText(playing ? "Stop" : "Play");
-    playBtn_.setColour(juce::TextButton::buttonColourId, playing ? theme::kRose500 : theme::kAmber500);
+    playBtn_.setColour(juce::TextButton::buttonColourId,
+                       playing ? theme::kRose500
+                               : (hostSyncActive ? theme::kAmber500.withAlpha(0.72f) : theme::kAmber500));
     playBtn_.setColour(juce::ComboBox::outlineColourId, playing ? theme::kRose400 : theme::kAmber400);
     playBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc950);
 
-    bpmSlider_.setValue(seq.getBpm(), juce::dontSendNotification);
+    bpmSlider_.setEnabled(!hostSyncActive);
+    bpmSlider_.setAlpha(hostSyncActive ? 0.5f : 1.0f);
+    bpmSlider_.setValue(juce::jlimit(60.0, 200.0, effBpm), juce::dontSendNotification);
     swingSlider_.setValue(seq.getSwing(), juce::dontSendNotification);
     hostSyncToggle_.setToggleState(proc_.isSyncToHost(), juce::dontSendNotification);
 
@@ -763,7 +770,9 @@ void StepSequencerComponent::paint(juce::Graphics& g)
     const int activePage = seq.getActivePage();
     const int pageOff = activePage * 16;
     const bool shift = seq.isShiftActive();
-    const bool playing = seq.isPlaying();
+    const bool playing = seq.isEffectivePlaying();
+    const bool hostSyncActive = seq.isHostSyncActive();
+    const double effBpm = seq.getEffectiveBpm();
     const int currentStep = seq.getCurrentStep();
     const int sweepStep = proc_.getSweepStep();
     const auto chase = seq.getChaseSettings();
@@ -794,11 +803,13 @@ void StepSequencerComponent::paint(juce::Graphics& g)
     g.drawText(stText, stepBadge.toNearestInt(), juce::Justification::centred, false);
 
     g.setFont(theme::uiFont(11.5f));
-    g.setColour(theme::kZinc300);
+    g.setColour(hostSyncActive ? theme::kAmber300 : theme::kZinc300);
     g.drawText("BPM", 220, 16, 30, 24, juce::Justification::centredLeft, false);
     g.setFont(theme::monoFont(11.5f, true));
-    g.setColour(theme::kZinc100);
-    g.drawText(juce::String(seq.getBpm()), 360, 16, 32, 24, juce::Justification::centredRight, false);
+    g.setColour(hostSyncActive ? theme::kAmber200 : theme::kZinc100);
+    const bool isFracBpm = std::abs(effBpm - std::round(effBpm)) > 0.05;
+    const juce::String bpmText = isFracBpm ? juce::String(effBpm, 1) : juce::String(static_cast<int>(std::round(effBpm)));
+    g.drawText(bpmText, 356, 16, 38, 24, juce::Justification::centredRight, false);
 
     g.setFont(theme::uiFont(11.5f));
     g.setColour(theme::kZinc300);
