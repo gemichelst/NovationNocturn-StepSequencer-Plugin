@@ -130,7 +130,6 @@ void DrumEngine::prepare(double sampleRate, int maxBlockSize)
     reverb_.loadImpulseResponse(std::move(ir), sampleRate_,
                                 juce::dsp::Convolution::Stereo::yes,
                                 juce::dsp::Convolution::Trim::no,
-                                0,
                                 juce::dsp::Convolution::Normalise::yes);
     reverb_.prepare(spec);
 
@@ -288,7 +287,9 @@ void DrumEngine::trigger(const SampleTrack& track, int sampleOffset, int stepVel
         case SynthVoiceKind::Rim:
             v.auxBp.setBandpass(sampleRate_, 1600.0, 2.6);
             break;
-        default:
+        case SynthVoiceKind::Kick:
+        case SynthVoiceKind::LowTom:
+        case SynthVoiceKind::FmPerc:
             break;
     }
 
@@ -512,13 +513,17 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
         const int idx1 = (idx0 + 1) % dlyLen;
         const float frac = readPos - std::floor(readPos);
 
-        const float tapL = delayLineL_[idx0] + (delayLineL_[idx1] - delayLineL_[idx0]) * frac;
-        const float tapR = delayLineR_[idx0] + (delayLineR_[idx1] - delayLineR_[idx0]) * frac;
+        const size_t s0 = static_cast<size_t>(idx0);
+        const size_t s1 = static_cast<size_t>(idx1);
+        const size_t sw = static_cast<size_t>(delayWritePos_);
+
+        const float tapL = delayLineL_[s0] + (delayLineL_[s1] - delayLineL_[s0]) * frac;
+        const float tapR = delayLineR_[s0] + (delayLineR_[s1] - delayLineR_[s0]) * frac;
         const float fltL = delayLpL_.process(tapL);
         const float fltR = delayLpR_.process(tapR);
 
-        delayLineL_[delayWritePos_] = dlyL[i] * fxReturn_ + fltR * 0.38f;
-        delayLineR_[delayWritePos_] = dlyR[i] * fxReturn_ + fltL * 0.38f;
+        delayLineL_[sw] = dlyL[i] * fxReturn_ + fltR * 0.38f;
+        delayLineR_[sw] = dlyR[i] * fxReturn_ + fltL * 0.38f;
         delayWritePos_ = (delayWritePos_ + 1) % dlyLen;
 
         // Sum dry + reverb return + delay return into bus

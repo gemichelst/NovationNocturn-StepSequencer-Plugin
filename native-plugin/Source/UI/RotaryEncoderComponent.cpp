@@ -119,7 +119,7 @@ void RotaryEncoderComponent::paint(juce::Graphics& g)
         g.drawText(label_, 0, static_cast<int>(textY), getWidth(), 14, juce::Justification::centred, true);
         if (touched_)
         {
-            const float tw = g.getCurrentFont().getStringWidthFloat(label_);
+            const float tw = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), label_);
             g.setColour(activeCol);
             g.fillEllipse(cx + tw * 0.5f + 4.0f, textY + 4.5f, 5.0f, 5.0f);
         }

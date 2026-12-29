@@ -1,18 +1,22 @@
 cmake_minimum_required(VERSION 3.22)
 
+option(NOCTURN_ENABLE_LIBUSB "Enable optional direct USB interrupt driver via libusb-1.0" ON)
+option(NOCTURN_BUILD_UNIVERSAL "Build macOS arm64 + x86_64 universal binary" ON)
+
+if(CMAKE_HOST_APPLE AND NOT CMAKE_TOOLCHAIN_FILE)
+    if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET OR CMAKE_OSX_DEPLOYMENT_TARGET STREQUAL "")
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS deployment version")
+    endif()
+    if(NOCTURN_BUILD_UNIVERSAL AND (NOT DEFINED CMAKE_OSX_ARCHITECTURES OR CMAKE_OSX_ARCHITECTURES STREQUAL ""))
+        set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "macOS target architectures")
+    endif()
+endif()
+
 project(NovationNocturnAutocrap VERSION 1.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-
-option(NOCTURN_ENABLE_LIBUSB "Enable optional direct USB interrupt driver via libusb-1.0" ON)
-option(NOCTURN_BUILD_UNIVERSAL "Build macOS arm64 + x86_64 universal binary" ON)
-
-if(APPLE AND NOCTURN_BUILD_UNIVERSAL)
-    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
-endif()
 
 include(FetchContent)
 
@@ -37,8 +41,30 @@ if(NOCTURN_ENABLE_LIBUSB)
         pkg_check_modules(LIBUSB QUIET libusb-1.0)
     endif()
     if(LIBUSB_FOUND)
-        set(NOCTURN_HAS_LIBUSB 1)
-        message(STATUS "Nocturn direct USB driver ENABLED (libusb-1.0 found: ${LIBUSB_VERSION})")
+        set(_nocturn_usb_ok TRUE)
+        if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+            find_library(_NOCTURN_LIBUSB_PATH NAMES usb-1.0 PATHS ${LIBUSB_LIBRARY_DIRS} NO_DEFAULT_PATH)
+            if(_NOCTURN_LIBUSB_PATH)
+                execute_process(
+                    COMMAND lipo -archs "${_NOCTURN_LIBUSB_PATH}"
+                    OUTPUT_VARIABLE _NOCTURN_LIBUSB_ARCHS
+                    OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET
+                )
+                foreach(_req_arch IN LISTS CMAKE_OSX_ARCHITECTURES)
+                    string(FIND " ${_NOCTURN_LIBUSB_ARCHS} " " ${_req_arch} " _arch_pos)
+                    if(_arch_pos EQUAL -1)
+                        set(_nocturn_usb_ok FALSE)
+                        message(STATUS "libusb-1.0 (${_NOCTURN_LIBUSB_PATH}) only has [${_NOCTURN_LIBUSB_ARCHS}], missing [${_req_arch}] — disabling direct USB for universal build (set NOCTURN_BUILD_UNIVERSAL=OFF to enable direct USB on host arch)")
+                        break()
+                    endif()
+                endforeach()
+            endif()
+        endif()
+        if(_nocturn_usb_ok)
+            set(NOCTURN_HAS_LIBUSB 1)
+            message(STATUS "Nocturn direct USB driver ENABLED (libusb-1.0 found: ${LIBUSB_VERSION})")
+        endif()
     else()
         message(STATUS "libusb-1.0 not found — building with MIDI/OSC/Host drivers (direct USB optional)")
     endif()
@@ -134,8 +160,8 @@ target_link_libraries(NovationNocturnAutocrap
         juce::juce_recommended_warning_flags
 )
 
-if(LIBUSB_FOUND)
-    target_include_directories(NovationNocturnAutocrap PRIVATE ${LIBUSB_INCLUDE_DIRS})
+if(NOCTURN_HAS_LIBUSB)
+    target_include_directories(NovationNocturnAutocrap SYSTEM PRIVATE ${LIBUSB_INCLUDE_DIRS})
     target_link_libraries(NovationNocturnAutocrap PRIVATE ${LIBUSB_LIBRARIES})
     target_link_directories(NovationNocturnAutocrap PRIVATE ${LIBUSB_LIBRARY_DIRS})
 endif()

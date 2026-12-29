@@ -41,6 +41,13 @@ If Logic Pro doesn't list the AU immediately:
 killall -9 AudioComponentRegistrar
 ```
 
+If `juceaide` fails to link on AppleClang 17 with `___cxa_init_primary_exception` or `std::exception_ptr::__from_native_exception_pointer`:
+- `build_macos.sh` automatically clears stale `LDFLAGS`/`CPPFLAGS`/`CPATH`/`LIBRARY_PATH` environment variables and pins AppleClang + the matching SDK via `xcrun`.
+- If the error persists, verify your active Xcode path (`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`) or build targeting macOS 15+:
+```bash
+MACOSX_DEPLOYMENT_TARGET=15.0 ./build_macos.sh
+```
+
 ### Windows (VST3 + Standalone)
 Install Visual Studio 2022 (Desktop development with C++) and CMake 3.22+, then run:
 ```powershell
