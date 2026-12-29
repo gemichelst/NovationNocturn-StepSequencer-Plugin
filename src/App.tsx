@@ -41,10 +41,12 @@ import { NocturnHardware } from './components/NocturnHardware';
 import { SignalMonitor } from './components/SignalMonitor';
 import { ConfigEditorTab } from './components/ConfigEditorTab';
 import { LaunchDaemonTab } from './components/LaunchDaemonTab';
+import { HelpTab } from './components/HelpTab';
+import { AboutModal } from './components/AboutModal';
 
-type TabKey = 'sequencer' | 'controller' | 'config' | 'daemon';
+type TabKey = 'sequencer' | 'controller' | 'config' | 'daemon' | 'help';
 
-const APP_VERSION = '1.6.0.0';
+const APP_VERSION = '1.7.0.0';
 const SAVED_PATTERNS_KEY = 'nocturn_saved_patterns_v1';
 const CHASE_SETTINGS_KEY = 'nocturn_led_chase_v2';
 const MAX_LOGS = 48;
@@ -59,7 +61,20 @@ function loadSavedPatterns(): SavedPattern[] {
     const raw = window.localStorage.getItem(SAVED_PATTERNS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SavedPattern[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as SavedPattern[]).map((pat) => ({
+      ...pat,
+      projectTitle: typeof pat.projectTitle === 'string' ? pat.projectTitle : '',
+      tracks: Array.isArray(pat.tracks)
+        ? pat.tracks.map((t) => ({
+            ...t,
+            params: {
+              ...t.params,
+              pitch: typeof t.params?.pitch === 'number' ? t.params.pitch : 64,
+            },
+          }))
+        : [],
+    }));
   } catch {
     return [];
   }
@@ -119,6 +134,7 @@ const lengthToDialVal = (len: StepLength): number => (len === 16 ? 0 : len === 3
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('sequencer');
+  const [aboutOpen, setAboutOpen] = useState<boolean>(false);
   const [presetKey, setPresetKey] = useState<PresetKey>('nocturn-midi');
   const [config, setConfig] = useState<AutocrapConfig>(PRESET_CONFIGS['nocturn-midi'].config);
   const [configJson, setConfigJson] = useState<string>(() =>
@@ -1009,10 +1025,12 @@ export const App: React.FC = () => {
   }, [clearLedQueue, findControl, sendAndLogMidiOut, sendMidiCc, syncHardwareLeds]);
 
   const handleSavePattern = useCallback(
-    (name: string) => {
+    (name: string, projectTitle: string) => {
+      const cleanProject = projectTitle.trim();
       const entry: SavedPattern = {
         id: `pat-${Date.now()}`,
         name,
+        projectTitle: cleanProject,
         savedAt: new Date().toISOString(),
         bpm,
         swing,
@@ -1026,7 +1044,11 @@ export const App: React.FC = () => {
         })),
       };
       setSavedPatterns((prev) => [entry, ...prev]);
-      setMidiNotice(`Saved pattern "${name}" locally.`);
+      setMidiNotice(
+        cleanProject
+          ? `Saved pattern "${name}" (Project: ${cleanProject}) locally.`
+          : `Saved pattern "${name}" locally.`
+      );
     },
     [bpm, swing]
   );
@@ -1050,7 +1072,11 @@ export const App: React.FC = () => {
           stepLength: len,
           steps: steps64,
           velocities: vels64,
-          params: { ...saved.params },
+          params: {
+            ...track.params,
+            ...saved.params,
+            pitch: typeof saved.params?.pitch === 'number' ? saved.params.pitch : 64,
+          },
         };
       });
       tracksRef.current = nextTracks;
@@ -1077,9 +1103,19 @@ export const App: React.FC = () => {
         setMidiNotice('Invalid pattern bank file: expected a JSON array of patterns.');
         return;
       }
-      const valid = parsed.filter(
+      const valid = (parsed.filter(
         (item) => item && typeof item.name === 'string' && Array.isArray(item.tracks)
-      ) as SavedPattern[];
+      ) as SavedPattern[]).map((pat) => ({
+        ...pat,
+        projectTitle: typeof pat.projectTitle === 'string' ? pat.projectTitle : '',
+        tracks: pat.tracks.map((t) => ({
+          ...t,
+          params: {
+            ...t.params,
+            pitch: typeof t.params?.pitch === 'number' ? t.params.pitch : 64,
+          },
+        })),
+      }));
       if (valid.length === 0) {
         setMidiNotice('No valid patterns found in the selected file.');
         return;
@@ -1239,7 +1275,7 @@ export const App: React.FC = () => {
             return;
           }
 
-          // 4. Speed Dial Encoder (CC 74) — In SHIFT mode: 16 / 32 / 64 steps; normal: 8 attributes
+          // 4. Speed Dial Encoder (CC 74) — In SHIFT mode: 16 / 32 / 64 steps; normal: 9 attributes
           if (num === NOCTURN_MIDI.speedDialIn) {
             setSpeedDialValue(val);
             const ctrl = findControl('speedDial');
@@ -1625,8 +1661,9 @@ export const App: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 md:px-6 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
-            onClick={() => setActiveTab('sequencer')}
-            className="text-base font-semibold tracking-tight text-zinc-100 whitespace-nowrap shrink-0 flex items-center gap-2"
+            onClick={() => setAboutOpen(true)}
+            title="About NOCTURN.sequencer — developer info & links"
+            className="text-base font-semibold tracking-tight text-zinc-100 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md px-1 -mx-1"
           >
             <Sliders className="w-4 h-4 text-amber-400" />
             <span>NOCTURN.sequencer</span>
@@ -1635,15 +1672,17 @@ export const App: React.FC = () => {
 
           <nav className="flex items-center gap-5 overflow-x-auto text-sm font-medium">
             {([
-              { id: 'sequencer', label: 'Sequencer' },
-              { id: 'controller', label: 'Controller' },
-              { id: 'config', label: 'Config' },
-              { id: 'daemon', label: 'Daemon' },
-            ] as { id: TabKey; label: string }[]).map((tab) => (
+              { id: 'sequencer', label: 'Sequencer', tip: '8-lane 64-step drum sequencer & sample synth' },
+              { id: 'controller', label: 'Controller', tip: 'Virtual Novation Nocturn surface & MIDI/OSC tester' },
+              { id: 'config', label: 'Config', tip: 'Edit autocrap JSON MIDI/OSC mapping presets' },
+              { id: 'daemon', label: 'Daemon', tip: 'Generate macOS LaunchDaemon plist for autocrap' },
+              { id: 'help', label: 'Help', tip: 'Interactive Novation Nocturn control guide & shortcuts' },
+            ] as { id: TabKey; label: string; tip: string }[]).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
+                title={tab.tip}
                 className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                   activeTab === tab.id
                     ? 'border-amber-400 text-zinc-100'
@@ -1666,6 +1705,7 @@ export const App: React.FC = () => {
                   syncHardwareLeds(selectedSampleRef.current, selectedAttrIndexRef.current, tracksRef.current, true);
                 }}
                 aria-label="MIDI Output Port"
+                title="Active MIDI output port for Novation Nocturn LED ring and button feedback"
                 className="text-xs font-mono bg-zinc-900 border border-amber-400/50 rounded-lg px-3 py-2 text-amber-200 focus:outline-none max-w-[180px] truncate"
               >
                 {midiOutputs.map((out) => (
@@ -1678,6 +1718,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={handleConnectMidi}
+                title="Request Web MIDI access and connect to your Novation Nocturn / autocrap port"
                 className="inline-flex items-center gap-1.5 text-xs font-medium px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-100 transition-colors whitespace-nowrap shrink-0"
               >
                 <Radio className="w-3.5 h-3.5 text-amber-400" />
@@ -1816,6 +1857,10 @@ export const App: React.FC = () => {
         {activeTab === 'daemon' && (
           <LaunchDaemonTab settings={plistSettings} onChange={setPlistSettings} />
         )}
+
+        {activeTab === 'help' && (
+          <HelpTab tracks={tracks} midiOutChannel={chaseSettings.midiOutChannel} />
+        )}
       </main>
 
       {/* Quiet Version Footer */}
@@ -1826,9 +1871,10 @@ export const App: React.FC = () => {
             <span>Spacebar to play/stop · Hold CC 81 for SHIFT · MIDI Out Ch {chaseSettings.midiOutChannel}</span>
             <button
               type="button"
+              title={`Download native VST3/AU plugin source code as NOCTURNsequencer_v${APP_VERSION}.zip`}
               onClick={() => {
-                const count = downloadNativePluginZip();
-                setMidiNotice(`Downloaded NOCTURN.sequencer v${APP_VERSION} VST3/AU JUCE plugin project (${count} files) as nocturn-sequencer-v${APP_VERSION}-vst3-au.zip.`);
+                const { count, filename } = downloadNativePluginZip(APP_VERSION);
+                setMidiNotice(`Downloaded NOCTURN.sequencer v${APP_VERSION} VST3/AU JUCE plugin project (${count} files) as ${filename}.`);
               }}
               className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-amber-300 transition-colors whitespace-nowrap"
             >
@@ -1838,6 +1884,8 @@ export const App: React.FC = () => {
           </div>
         </div>
       </footer>
+
+      <AboutModal open={aboutOpen} version={APP_VERSION} onClose={() => setAboutOpen(false)} />
     </div>
   );
 };

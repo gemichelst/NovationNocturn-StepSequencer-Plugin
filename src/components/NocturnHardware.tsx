@@ -125,6 +125,7 @@ export const NocturnHardware: React.FC<NocturnHardwareProps> = ({
                   modeLabel={ctrl?.mode === 'Raw' ? 'RAW' : undefined}
                   value={knobValues[i]}
                   touched={knobTouches[i]}
+                  tooltip={`K${i + 1} Encoder (${ccText}) — Drag vertically, scroll to step, or double-click to reset.`}
                   onChange={(val, delta) => onKnobChange(i, val, delta)}
                   onTouchChange={(t) => onKnobTouch(i, t)}
                 />
@@ -154,6 +155,7 @@ export const NocturnHardware: React.FC<NocturnHardwareProps> = ({
                       ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.3)]'
                       : 'bg-zinc-900 border-zinc-700/80 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200'
                   }`}
+                  title={`Button B${i + 1} (CC ${ctrl?.midiNum ?? 112 + i}) — ${isRaw ? 'Momentary raw input' : 'Toggle button & LED'}.`}
                 >
                   <span className="text-[11px] font-semibold">B{i + 1}</span>
                   <span className="text-[9px] font-mono opacity-80">
@@ -186,6 +188,7 @@ export const NocturnHardware: React.FC<NocturnHardwareProps> = ({
                       ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.3)]'
                       : 'bg-zinc-900 border-zinc-700/80 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200'
                   }`}
+                  title={`Button B${i + 1} (CC ${ctrl?.midiNum ?? 112 + i}) — ${isRaw ? 'Momentary raw input' : 'Toggle button & LED'}.`}
                 >
                   <span className="text-[11px] font-semibold">B{i + 1}</span>
                   <span className="text-[9px] font-mono opacity-80">
@@ -258,6 +261,7 @@ export const NocturnHardware: React.FC<NocturnHardwareProps> = ({
             modeLabel={speedDialCtrl?.mode}
             value={speedDialValue}
             touched={speedDialTouched}
+            tooltip={`Speed Dial (IN CC ${speedDialCtrl?.ctrlInNum ?? 74} / LED CC ${speedDialCtrl?.ctrlOutNum ?? 80}) — Large center encoder.`}
             onChange={onSpeedDialChange}
             onTouchChange={onSpeedDialTouch}
             size="lg"

@@ -11,6 +11,8 @@ interface RotaryEncoderProps {
   modeLabel?: string;
   hasTouch?: boolean;
   accentColor?: 'amber' | 'cyan';
+  defaultValue?: number;
+  tooltip?: string;
 }
 
 const LED_COUNT = 11;
@@ -26,6 +28,8 @@ const RotaryEncoderInner: React.FC<RotaryEncoderProps> = ({
   modeLabel,
   hasTouch = true,
   accentColor = 'amber',
+  defaultValue = 0,
+  tooltip,
 }) => {
   const dragRef = useRef<{ startY: number; startVal: number; lastSent: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -97,8 +101,8 @@ const RotaryEncoderInner: React.FC<RotaryEncoderProps> = ({
   };
 
   const handleDoubleClick = () => {
-    if (value !== 0) {
-      onChange(0, -value);
+    if (value !== defaultValue) {
+      onChange(defaultValue, defaultValue - value);
     }
   };
 
@@ -111,7 +115,7 @@ const RotaryEncoderInner: React.FC<RotaryEncoderProps> = ({
       className="flex flex-col items-center select-none group"
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
-      title="Drag vertically or scroll to adjust. Double-click to reset."
+      title={tooltip ?? `Drag vertically or scroll to adjust. Double-click to reset to ${defaultValue}.`}
     >
       <div className="relative flex items-center justify-center" style={{ width: dim, height: dim }}>
         {/* Lightweight SVG LED Collar Ring (no CSS drop-shadow filters to avoid paint/audio stalls) */}

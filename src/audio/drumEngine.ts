@@ -1,4 +1,5 @@
 import type { SampleTrack } from '../types/sequencer';
+import { midiToPitchRatio } from '../data/sequencerPresets';
 
 const midiToSeconds = (val: number, minMs: number, maxMs: number) =>
   (minMs + Math.pow(Math.max(0, Math.min(127, val)) / 127, 2) * (maxMs - minMs)) / 1000;
@@ -143,7 +144,9 @@ export class NocturnDrumEngine {
     if (!this.compressor || !this.reverbBus || !this.delayBus || !this.noiseBuffer) return;
 
     const now = Math.max(ctx.currentTime, whenSec);
-    const { volume, attack, decay, sustain, release, filter, reverb, delay } = track.params;
+    const { volume, pitch = 64, attack, decay, sustain, release, filter, reverb, delay } = track.params;
+    const pitchRatio = midiToPitchRatio(pitch);
+    const clampHz = (hz: number) => Math.min(ctx.sampleRate * 0.45, Math.max(20, hz));
 
     const velNorm = Math.max(0.08, Math.min(1, stepVelocity / 127));
     const volGain = Math.min(1.1, (volume / 127) * 0.9 * velNorm);
@@ -192,9 +195,10 @@ export class NocturnDrumEngine {
     if (custom) {
       const src = ctx.createBufferSource();
       src.buffer = custom;
+      src.playbackRate.setValueAtTime(pitchRatio, now);
       src.connect(lpFilter);
       src.start(now);
-      src.stop(now + Math.max(custom.duration + 0.05, totalSec));
+      src.stop(now + Math.max(custom.duration / Math.max(0.25, pitchRatio) + 0.05, totalSec));
       return;
     }
 
@@ -203,8 +207,8 @@ export class NocturnDrumEngine {
       case 'kick': {
         const osc = ctx.createOscillator();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(160, now);
-        osc.frequency.exponentialRampToValueAtTime(42, now + Math.min(0.16, decSec * 0.6 + 0.04));
+        osc.frequency.setValueAtTime(clampHz(160 * pitchRatio), now);
+        osc.frequency.exponentialRampToValueAtTime(clampHz(42 * pitchRatio), now + Math.min(0.16, decSec * 0.6 + 0.04));
         const subGain = ctx.createGain();
         subGain.gain.setValueAtTime(1.1, now);
         subGain.gain.exponentialRampToValueAtTime(0.001, now + totalSec);
@@ -216,8 +220,8 @@ export class NocturnDrumEngine {
         // Subtle beater click
         const click = ctx.createOscillator();
         click.type = 'triangle';
-        click.frequency.setValueAtTime(420, now);
-        click.frequency.exponentialRampToValueAtTime(90, now + 0.018);
+        click.frequency.setValueAtTime(clampHz(420 * pitchRatio), now);
+        click.frequency.exponentialRampToValueAtTime(clampHz(90 * pitchRatio), now + 0.018);
         const clickGain = ctx.createGain();
         clickGain.gain.setValueAtTime(0.35, now);
         clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
@@ -232,7 +236,7 @@ export class NocturnDrumEngine {
         noise.buffer = this.noiseBuffer;
         const hp = ctx.createBiquadFilter();
         hp.type = 'highpass';
-        hp.frequency.setValueAtTime(950, now);
+        hp.frequency.setValueAtTime(clampHz(950 * pitchRatio), now);
         const nGain = ctx.createGain();
         nGain.gain.setValueAtTime(0.85, now);
         nGain.gain.exponentialRampToValueAtTime(0.001, now + totalSec);
@@ -244,8 +248,8 @@ export class NocturnDrumEngine {
 
         const body = ctx.createOscillator();
         body.type = 'triangle';
-        body.frequency.setValueAtTime(210, now);
-        body.frequency.exponentialRampToValueAtTime(125, now + 0.09);
+        body.frequency.setValueAtTime(clampHz(210 * pitchRatio), now);
+        body.frequency.exponentialRampToValueAtTime(clampHz(125 * pitchRatio), now + 0.09);
         const bGain = ctx.createGain();
         bGain.gain.setValueAtTime(0.55, now);
         bGain.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.25, totalSec));
@@ -261,10 +265,10 @@ export class NocturnDrumEngine {
         noise.buffer = this.noiseBuffer;
         const hp = ctx.createBiquadFilter();
         hp.type = 'highpass';
-        hp.frequency.setValueAtTime(track.voiceKind === 'openHat' ? 5600 : 7200, now);
+        hp.frequency.setValueAtTime(clampHz((track.voiceKind === 'openHat' ? 5600 : 7200) * pitchRatio), now);
         const bp = ctx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(9800, now);
+        bp.frequency.setValueAtTime(clampHz(9800 * pitchRatio), now);
         bp.Q.value = 0.8;
         noise.connect(hp);
         hp.connect(bp);
@@ -281,7 +285,7 @@ export class NocturnDrumEngine {
           noise.buffer = this.noiseBuffer;
           const bp = ctx.createBiquadFilter();
           bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(1350, now + off);
+          bp.frequency.setValueAtTime(clampHz(1350 * pitchRatio), now + off);
           bp.Q.value = 1.1;
           const burstGain = ctx.createGain();
           burstGain.gain.setValueAtTime(0.0001, now + off);
@@ -301,8 +305,8 @@ export class NocturnDrumEngine {
       case 'lowTom': {
         const osc = ctx.createOscillator();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(150, now);
-        osc.frequency.exponentialRampToValueAtTime(76, now + 0.22);
+        osc.frequency.setValueAtTime(clampHz(150 * pitchRatio), now);
+        osc.frequency.exponentialRampToValueAtTime(clampHz(76 * pitchRatio), now + 0.22);
         osc.connect(lpFilter);
         osc.start(now);
         osc.stop(now + totalSec + 0.04);
@@ -311,10 +315,10 @@ export class NocturnDrumEngine {
       case 'rim': {
         const osc = ctx.createOscillator();
         osc.type = 'square';
-        osc.frequency.setValueAtTime(480, now);
+        osc.frequency.setValueAtTime(clampHz(480 * pitchRatio), now);
         const bp = ctx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1600, now);
+        bp.frequency.setValueAtTime(clampHz(1600 * pitchRatio), now);
         bp.Q.value = 2.6;
         osc.connect(bp);
         bp.connect(lpFilter);
@@ -328,11 +332,11 @@ export class NocturnDrumEngine {
         const modGain = ctx.createGain();
         carrier.type = 'sine';
         mod.type = 'sine';
-        carrier.frequency.setValueAtTime(340, now);
-        carrier.frequency.exponentialRampToValueAtTime(220, now + 0.14);
-        mod.frequency.setValueAtTime(610, now);
-        modGain.gain.setValueAtTime(280, now);
-        modGain.gain.exponentialRampToValueAtTime(10, now + 0.16);
+        carrier.frequency.setValueAtTime(clampHz(340 * pitchRatio), now);
+        carrier.frequency.exponentialRampToValueAtTime(clampHz(220 * pitchRatio), now + 0.14);
+        mod.frequency.setValueAtTime(clampHz(610 * pitchRatio), now);
+        modGain.gain.setValueAtTime(280 * pitchRatio, now);
+        modGain.gain.exponentialRampToValueAtTime(10 * pitchRatio, now + 0.16);
         mod.connect(modGain);
         modGain.connect(carrier.frequency);
         carrier.connect(lpFilter);

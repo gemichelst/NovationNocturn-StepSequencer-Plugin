@@ -1,5 +1,6 @@
 export type KnobAttribute =
   | 'volume'
+  | 'pitch'
   | 'attack'
   | 'decay'
   | 'sustain'
@@ -14,11 +15,13 @@ export interface KnobAttributeMeta {
   shortLabel: string;
   unit: string;
   description: string;
+  defaultValue?: number;
   formatValue: (midiVal: number) => string;
 }
 
 export interface SampleParams {
   volume: number; // 0..127
+  pitch: number; // 0..127 (64 = 0 st, -12..+12 st)
   attack: number; // 0..127
   decay: number; // 0..127
   sustain: number; // 0..127
@@ -65,6 +68,7 @@ export interface PatternPreset {
 export interface SavedPattern {
   id: string;
   name: string;
+  projectTitle?: string;
   savedAt: string;
   bpm: number;
   swing: number;
@@ -74,7 +78,7 @@ export interface SavedPattern {
     stepLength?: StepLength;
     steps: boolean[];
     velocities: number[];
-    params: SampleParams;
+    params: Partial<SampleParams>;
   }>;
 }
 

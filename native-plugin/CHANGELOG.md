@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [`1.7.0.0`] — 2026-12-29
+
+### Added
+- **Web App Non-DAW Feature Parity**:
+  - **Sample Pitch (`PCH`)**: Added the 9th Speed Dial attribute (`-12 st` to `+12 st`, default `MIDI 64` / `0 st`) before `ATK / Attack` across web types, presets, `drumEngine.ts` (custom `AudioBuffer` via `playbackRate` with duration compensation + all 8 TR synth voices with Nyquist clamping), Speed Dial controls, and backward-compatible pattern loading/import. Double-clicking the Pitch encoder resets it to `0 st` (`64`).
+  - **Project / Track Title on Saved Patterns**: Added an optional `Project / track title...` field beside `Pattern name...` when saving patterns locally; displayed on saved pattern chips and hover tooltips (backward-compatible with older `localStorage` and imported JSON banks).
+  - **Interactive `Help` Tab**: Added a 5th **Help** tab in the web app featuring an interactive SVG Novation Nocturn outline (`K1–K8`, `B1–B16`, `Speed Dial`, `Push CC 81`, `Crossfader`) with hover/click inspector, 9 Speed Dial attribute card, `SHIFT` overlay card, and WebMIDI/hardware quick-start checklist.
+  - **Hover Tooltips**: Added descriptive hover tooltips across top-bar navigation, transport, saved patterns, attribute selector, `K1–K8` / Speed Dial encoders, step pads, and Virtual Controller controls.
+- **Developer About Overlay**: Clicking **`NOCTURN.sequencer`** in the top bar now opens an About modal showcasing **gemichelst aka doerd**, **doerd.de**, **buntepanther.com**, and the project repository (`https://github.com/gemichelst/NovationNocturnSequencer`).
+- **Dynamic Versioned ZIP Filename**: Updated the bottom-right plugin source export to dynamically name the archive **`NOCTURNsequencer_v1.7.0.0.zip`**.
+
+---
+
 ## [`1.6.0.0`] — 2026-12-29
 
 ### Added

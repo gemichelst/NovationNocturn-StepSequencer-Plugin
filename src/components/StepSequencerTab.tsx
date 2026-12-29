@@ -73,7 +73,7 @@ interface StepSequencerTabProps {
   onChaseSettingsChange: (next: LedChaseSettings) => void;
   onSyncAllLeds: () => void;
   onTestLedSweep: () => void;
-  onSavePattern: (name: string) => void;
+  onSavePattern: (name: string, projectTitle: string) => void;
   onLoadSavedPattern: (id: string) => void;
   onDeleteSavedPattern: (id: string) => void;
   onImportPatterns: (file: File) => void;
@@ -160,6 +160,7 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
   const [showVelocityLane, setShowVelocityLane] = useState<boolean>(true);
   const [matrixView, setMatrixView] = useState<'page' | 'all'>('page');
   const [patternName, setPatternName] = useState<string>('');
+  const [projectTitle, setProjectTitle] = useState<string>('');
   const [draggingVelStep, setDraggingVelStep] = useState<number | null>(null);
 
   const activeTrack = tracks[selectedSample];
@@ -226,9 +227,11 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
   const handleSaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = patternName.trim();
+    const trimmedProject = projectTitle.trim();
     const fallbackName = `Pattern ${savedPatterns.length + 1} (${bpm} BPM)`;
-    onSavePattern(trimmed || fallbackName);
+    onSavePattern(trimmed || fallbackName, trimmedProject);
     setPatternName('');
+    setProjectTitle('');
   };
 
   const updateVelocityFromPointer = (globalStepIdx: number, e: React.PointerEvent<HTMLDivElement>) => {
@@ -260,6 +263,7 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
           <button
             type="button"
             onClick={onTogglePlay}
+            title={isPlaying ? 'Stop step sequencer playback (Spacebar or Tap CC 81)' : 'Start step sequencer playback (Spacebar or Tap CC 81)'}
             className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
               isPlaying
                 ? 'bg-rose-500 hover:bg-rose-400 text-zinc-950'
@@ -272,6 +276,7 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
 
           <div
             key={isQuarterBeat ? `beat-${currentStep}` : 'idle-step'}
+            title={`Current step inside selected lane K${activeTrack.index + 1} (${activeTrack.stepLength} steps total)`}
             className={`px-3 py-1.5 rounded-lg bg-zinc-950 border font-mono tabular-nums text-sm whitespace-nowrap shrink-0 transition-colors ${
               isDownbeat
                 ? 'border-amber-300 text-amber-200 pad-glow-armed seq-beat-pulse'
@@ -283,7 +288,7 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
             Step {activeTrackStep >= 0 ? String(activeTrackStep + 1).padStart(2, '0') : '--'} / {activeTrack.stepLength}
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-zinc-300 whitespace-nowrap shrink-0">
+          <label className="flex items-center gap-2 text-xs text-zinc-300 whitespace-nowrap shrink-0" title="Sequencer tempo (60–200 BPM)">
             <span>BPM</span>
             <input
               type="range"
@@ -297,7 +302,7 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
             <span className="font-mono tabular-nums text-zinc-100 w-8 text-right">{bpm}</span>
           </label>
 
-          <label className="flex items-center gap-2 text-xs text-zinc-300 whitespace-nowrap shrink-0">
+          <label className="flex items-center gap-2 text-xs text-zinc-300 whitespace-nowrap shrink-0" title="Groove swing delay applied to odd 16th-note steps (0–65%)">
             <span>Swing</span>
             <input
               type="range"
@@ -348,17 +353,28 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <form onSubmit={handleSaveSubmit} className="flex items-center gap-2">
+            <form onSubmit={handleSaveSubmit} className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 value={patternName}
                 onChange={(e) => setPatternName(e.target.value)}
                 placeholder="Pattern name..."
                 aria-label="Pattern name"
+                title="Name for the saved drum pattern"
+                className="w-36 sm:w-40 px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
+              />
+              <input
+                type="text"
+                value={projectTitle}
+                onChange={(e) => setProjectTitle(e.target.value)}
+                placeholder="Project / track title..."
+                aria-label="Project or track title"
+                title="Optional project or track title you were working on when saving this pattern"
                 className="w-40 sm:w-48 px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
               />
               <button
                 type="submit"
+                title="Save all 8 tracks, pitch, ADSR/FX, BPM, and swing locally in your browser"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold whitespace-nowrap shrink-0"
               >
                 <Save className="w-3.5 h-3.5" />
@@ -402,7 +418,7 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
 
         {savedPatterns.length === 0 ? (
           <div className="text-xs text-zinc-500 pt-1">
-            No custom patterns saved yet. Enter a name above and click Save Pattern to store your current groove.
+            No custom patterns saved yet. Enter a pattern name and optional project/track title above, then click Save Pattern.
           </div>
         ) : (
           <div className="flex flex-wrap gap-2 pt-1">
@@ -415,10 +431,19 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
                   type="button"
                   onClick={() => onLoadSavedPattern(pat.id)}
                   className="inline-flex items-center gap-1.5 text-zinc-100 hover:text-amber-300 font-medium whitespace-nowrap"
-                  title={`Load "${pat.name}" (${pat.bpm} BPM, ${pat.swing}% swing)`}
+                  title={
+                    pat.projectTitle
+                      ? `Load "${pat.name}" · Project: ${pat.projectTitle} (${pat.bpm} BPM, ${pat.swing}% swing)`
+                      : `Load "${pat.name}" (${pat.bpm} BPM, ${pat.swing}% swing)`
+                  }
                 >
                   <FolderOpen className="w-3.5 h-3.5 text-amber-400" />
                   <span>{pat.name}</span>
+                  {pat.projectTitle && (
+                    <span className="text-[11px] font-normal text-amber-300/80">
+                      · {pat.projectTitle}
+                    </span>
+                  )}
                 </button>
                 <span className="font-mono tabular-nums text-[11px] text-zinc-500">
                   {pat.bpm} BPM
@@ -427,6 +452,7 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
                   type="button"
                   onClick={() => onDeleteSavedPattern(pat.id)}
                   aria-label={`Delete pattern ${pat.name}`}
+                  title={`Delete saved pattern "${pat.name}"`}
                   className="text-zinc-500 hover:text-rose-400 transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -485,7 +511,7 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
           </div>
         </div>
 
-        {/* Speed Dial 8-Attribute Bar */}
+        {/* Speed Dial 9-Attribute Bar */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
             <span>
@@ -497,21 +523,27 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
               {shiftActive ? 'Hold Speed Dial Push (CC 81) on hardware for SHIFT' : activeAttr.description}
             </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
+          <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-1.5">
             {KNOB_ATTRIBUTES.map((attr, idx) => {
               const active = !shiftActive && idx === selectedAttrIndex;
+              const shortTitle = attr.label
+                .replace('Sample ', '')
+                .replace('ADSR ', '')
+                .replace('FX ', '')
+                .replace(' Cutoff', '');
               return (
                 <button
                   key={attr.key}
                   type="button"
                   onClick={() => onSelectAttrIndex(idx)}
-                  className={`px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                  title={`${attr.label} (${attr.shortLabel}): ${attr.description}`}
+                  className={`px-2 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-amber-500/15 border-amber-400 text-amber-200'
                       : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
                   }`}
                 >
-                  {attr.shortLabel} · {attr.label.replace('ADSR ', '').replace('FX ', '').replace(' Cutoff', '')}
+                  {attr.shortLabel} · {shortTitle}
                 </button>
               );
             })}
@@ -563,6 +595,8 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
                     label={activeAttr.shortLabel}
                     sublabel={`${activeAttr.formatValue(midiVal)} · ${track.stepLength}st`}
                     value={midiVal}
+                    defaultValue={activeAttr.defaultValue ?? 0}
+                    tooltip={`K${track.index + 1} ${track.customSampleName ?? track.name} — ${activeAttr.label} (${activeAttr.formatValue(midiVal)}). ${activeAttr.description} Drag vertically, scroll, or double-click to reset (CC ${NOCTURN_MIDI.knobInBase + track.index}).`}
                     touched={isSelected}
                     onChange={(nextVal, delta) => {
                       onKnobParamChange(track.index, activeAttr.key, nextVal, delta);
@@ -644,6 +678,12 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
               label={shiftActive ? `${activeTrack.stepLength} ST` : activeAttr.shortLabel}
               sublabel={shiftActive ? 'Turn: 16 / 32 / 64' : `CC ${NOCTURN_MIDI.speedDialIn} / Out ${NOCTURN_MIDI.speedDialOut}`}
               value={speedDialDisplayVal}
+              defaultValue={0}
+              tooltip={
+                shiftActive
+                  ? 'SHIFT Speed Dial (CC 74): Turn to switch active lane length between 16, 32, and 64 steps.'
+                  : `Speed Dial (CC ${NOCTURN_MIDI.speedDialIn}): Selects which of the 9 parameters K1–K8 control (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, DLY).`
+              }
               touched={speedDialTouched || shiftActive}
               onChange={onSpeedDialChange}
               onTouchChange={onSpeedDialTouch}
@@ -999,6 +1039,7 @@ const StepSequencerTabInner: React.FC<StepSequencerTabProps> = ({
                       onClick={() => onToggleStep(selectedSample, globalIdx)}
                       aria-label={`Step ${globalIdx + 1} ${isOn ? 'on' : 'off'}`}
                       aria-pressed={isOn}
+                      title={`B${localIdx + 1} (CC ${NOCTURN_MIDI.buttonInBase + localIdx}) — Toggle step ${globalIdx + 1} on K${activeTrack.index + 1} (${activeTrack.customSampleName ?? activeTrack.name}). Velocity: ${velocity}.`}
                       className={`relative min-h-[84px] rounded-xl border flex flex-col items-center justify-between py-2 px-1 select-none transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${btnStyle} ${
                         showChase ? 'seq-step-hit z-10' : ''
                       }`}

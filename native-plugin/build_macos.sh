@@ -20,7 +20,7 @@ APPLE_CC="$(xcrun --find clang)"
 APPLE_CXX="$(xcrun --find clang++)"
 APPLE_SDK="$(xcrun --show-sdk-path)"
 
-echo "=== Building NOCTURN.sequencer v1.6.0.0 (AU + VST3 + Standalone) ==="
+echo "=== Building NOCTURN.sequencer v1.7.0.0 (AU + VST3 + Standalone) ==="
 echo "Compiler: $APPLE_CXX"
 echo "SDK:      $APPLE_SDK"
 echo "Target:   macOS $DEPLOY_TARGET (universal: $UNIVERSAL)"

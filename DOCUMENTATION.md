@@ -1,6 +1,6 @@
 # NOCTURN.sequencer — Full Technical & User Documentation
 
-**Version:** `v1.6.0.0`  
+**Version:** `v1.7.0.0`  
 **Targets:** Web Application (`React 18 + TypeScript + Vite`) · Native Plugin (`VST3` / `AU` / `Standalone`, C++20 + JUCE 8.0.4)  
 **Hardware:** Novation Nocturn USB MIDI Controller (`VID 0x1235` / `PID 0x000A`, via `autocrap`)
 
@@ -37,7 +37,7 @@ NOCTURN.sequencer exists in two synchronized implementations sharing identical v
 | Property | Value |
 | --- | --- |
 | Product Name | `NOCTURN.sequencer` |
-| Version | `1.6.0.0` |
+| Version | `1.7.0.0` |
 | Company / Author | `NOCTURN.sequencer` |
 | Bundle ID | `com.doerd.novationnocturn.plugin` |
 | Manufacturer Code | `NvNa` |
@@ -54,16 +54,16 @@ NOCTURN.sequencer exists in two synchronized implementations sharing identical v
 /
 ├── README.md                       # Quick start, build/install, MIDI map overview
 ├── DOCUMENTATION.md                # Full technical & user manual (this file)
-├── CHANGELOG.md                    # Complete version history (1.0.0.0 → 1.6.0.0)
-├── package.json                    # Web app manifest (semver 1.6.0)
+├── CHANGELOG.md                    # Complete version history (1.0.0.0 → 1.7.0.0)
+├── package.json                    # Web app manifest (semver 1.7.0)
 ├── index.html                      # HTML entry (title: NOCTURN.sequencer)
 ├── src/
-│   ├── App.tsx                     # Top bar, tabs, WebMIDI bridge, state (v1.6.0.0)
-│   ├── audio/drumEngine.ts         # Web Audio TR synth & FX bus
-│   ├── components/                 # StepSequencer, NocturnHardware, ConfigEditor, LaunchDaemon, SignalMonitor, RotaryEncoder
+│   ├── App.tsx                     # Top bar, About modal, 5 tabs, WebMIDI bridge, state (v1.7.0.0)
+│   ├── audio/drumEngine.ts         # Web Audio TR synth, Sample Pitch & FX bus
+│   ├── components/                 # StepSequencer, NocturnHardware, ConfigEditor, LaunchDaemon, HelpTab, AboutModal, SignalMonitor, RotaryEncoder
 │   ├── data/                       # presets.ts, sequencerPresets.ts
 │   ├── types/                      # autocrap.ts, sequencer.ts
-│   └── utils/                      # mappingEngine.ts, zipBuilder.ts
+│   └── utils/                      # mappingEngine.ts, zipBuilder.ts (NOCTURNsequencer_v<ver>.zip)
 └── native-plugin/
     ├── CMakeLists.txt              # JUCE 8.0.4 FetchContent, libusb check, plugin config
     ├── build_macos.sh              # Universal macOS build script (sanitizes compiler env)
@@ -74,7 +74,7 @@ NOCTURN.sequencer exists in two synchronized implementations sharing identical v
     ├── CHANGELOG.md                # Synced changelog (bundled in ZIP)
     └── Source/
         ├── PluginProcessor.{h,cpp} # APVTS, host sync, FIFOs, MIDI routing, state JSON
-        ├── PluginEditor.{h,cpp}    # Top bar (NOCTURN.sequencer v1.6.0.0), 5 tabs, footer
+        ├── PluginEditor.{h,cpp}    # Top bar (NOCTURN.sequencer v1.7.0.0), 5 tabs, footer
         ├── Drivers/                # NocturnProtocol.h, NocturnMappingEngine, NocturnDriverBridge
         ├── Sequencer/              # SequencerTypes.h, PatternPresets.h, SequencerEngine
         ├── DSP/                    # DrumEngine (8 TR voices, custom samples, pitch, FX)
@@ -301,7 +301,7 @@ See [`README.md`](./README.md) for step-by-step **macOS**, **Windows**, and **Li
 
 ## 15. Versioning Policy
 
-NOCTURN.sequencer uses `MAJOR.MINOR.PATCH.BUILD` (currently **`1.6.0.0`**):
+NOCTURN.sequencer uses `MAJOR.MINOR.PATCH.BUILD` (currently **`1.7.0.0`**):
 - **`MAJOR`**: Breaking protocol, state schema, or architecture changes.
 - **`MINOR`**: Feature releases (Sample Pitch, DAW profiles, polymetric 64-step mode, native plugin).
 - **`PATCH`**: Bug fixes, DSP/clock accuracy improvements, build/platform fixes.

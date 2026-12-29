@@ -1,5 +1,14 @@
 import type { KnobAttributeMeta, PatternPreset, SampleTrack } from '../types/sequencer';
 
+export function midiToPitchSemitones(val: number): number {
+  const c = Math.max(0, Math.min(127, val));
+  return c <= 64 ? ((c - 64) * 12) / 64 : ((c - 64) * 12) / 63;
+}
+
+export function midiToPitchRatio(val: number): number {
+  return Math.pow(2, midiToPitchSemitones(val) / 12);
+}
+
 export const KNOB_ATTRIBUTES: KnobAttributeMeta[] = [
   {
     key: 'volume',
@@ -7,7 +16,25 @@ export const KNOB_ATTRIBUTES: KnobAttributeMeta[] = [
     shortLabel: 'VOL',
     unit: '%',
     description: 'Sample output level before master bus.',
+    defaultValue: 100,
     formatValue: (v) => `${Math.round((v / 127) * 100)}%`,
+  },
+  {
+    key: 'pitch',
+    label: 'Sample Pitch',
+    shortLabel: 'PCH',
+    unit: 'st',
+    description: 'Pitch shift from -12 to +12 semitones (default 0 st at MIDI 64).',
+    defaultValue: 64,
+    formatValue: (v) => {
+      const c = Math.max(0, Math.min(127, Math.round(v)));
+      if (c === 64) return '0 st';
+      const st = midiToPitchSemitones(c);
+      const sign = st > 0 ? '+' : '';
+      return Math.abs(st - Math.round(st)) < 0.05
+        ? `${sign}${Math.round(st)} st`
+        : `${sign}${st.toFixed(1)} st`;
+    },
   },
   {
     key: 'attack',
@@ -15,6 +42,7 @@ export const KNOB_ATTRIBUTES: KnobAttributeMeta[] = [
     shortLabel: 'ATK',
     unit: 'ms',
     description: 'Envelope rise time from trigger to peak.',
+    defaultValue: 0,
     formatValue: (v) => `${Math.round(1 + Math.pow(v / 127, 2) * 499)}ms`,
   },
   {
@@ -249,28 +277,28 @@ export function createInitialTracks(): SampleTrack[] {
 
   return [
     makeTrack(0, 'Kick', 'kick', '#f59e0b', house[0], {
-      volume: 112, attack: 0, decay: 44, sustain: 0, release: 28, filter: 118, reverb: 6, delay: 0,
+      volume: 112, pitch: 64, attack: 0, decay: 44, sustain: 0, release: 28, filter: 118, reverb: 6, delay: 0,
     }),
     makeTrack(1, 'Snare', 'snare', '#fb923c', house[1], {
-      volume: 96, attack: 0, decay: 38, sustain: 0, release: 24, filter: 108, reverb: 24, delay: 8,
+      volume: 96, pitch: 64, attack: 0, decay: 38, sustain: 0, release: 24, filter: 108, reverb: 24, delay: 8,
     }),
     makeTrack(2, 'Closed Hat', 'closedHat', '#facc15', house[2], {
-      volume: 82, attack: 0, decay: 18, sustain: 0, release: 12, filter: 122, reverb: 14, delay: 18,
+      volume: 82, pitch: 64, attack: 0, decay: 18, sustain: 0, release: 12, filter: 122, reverb: 14, delay: 18,
     }),
     makeTrack(3, 'Open Hat', 'openHat', '#eab308', house[3], {
-      volume: 78, attack: 0, decay: 58, sustain: 10, release: 42, filter: 120, reverb: 22, delay: 24,
+      volume: 78, pitch: 64, attack: 0, decay: 58, sustain: 10, release: 42, filter: 120, reverb: 22, delay: 24,
     }),
     makeTrack(4, 'Clap', 'clap', '#f97316', house[4], {
-      volume: 90, attack: 2, decay: 40, sustain: 0, release: 30, filter: 104, reverb: 34, delay: 14,
+      volume: 90, pitch: 64, attack: 2, decay: 40, sustain: 0, release: 30, filter: 104, reverb: 34, delay: 14,
     }),
     makeTrack(5, 'Low Tom', 'lowTom', '#fb7185', house[5], {
-      volume: 88, attack: 0, decay: 52, sustain: 0, release: 36, filter: 86, reverb: 20, delay: 12,
+      volume: 88, pitch: 64, attack: 0, decay: 52, sustain: 0, release: 36, filter: 86, reverb: 20, delay: 12,
     }),
     makeTrack(6, 'Rimshot', 'rim', '#38bdf8', house[6], {
-      volume: 84, attack: 0, decay: 22, sustain: 0, release: 14, filter: 112, reverb: 28, delay: 32,
+      volume: 84, pitch: 64, attack: 0, decay: 22, sustain: 0, release: 14, filter: 112, reverb: 28, delay: 32,
     }),
     makeTrack(7, 'FM Perc', 'fmPerc', '#34d399', house[7], {
-      volume: 76, attack: 0, decay: 34, sustain: 6, release: 26, filter: 100, reverb: 36, delay: 42,
+      volume: 76, pitch: 64, attack: 0, decay: 34, sustain: 6, release: 26, filter: 100, reverb: 36, delay: 42,
     }),
   ];
 }

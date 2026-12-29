@@ -101,7 +101,8 @@ const nativePluginFiles = import.meta.glob<string>(
   { query: '?raw', import: 'default', eager: true }
 );
 
-export function downloadNativePluginZip(): number {
+export function downloadNativePluginZip(version: string): { count: number; filename: string } {
+  const filename = `NOCTURNsequencer_v${version}.zip`;
   const entries: Array<{ path: string; content: string }> = [];
   for (const [rawPath, content] of Object.entries(nativePluginFiles)) {
     const cleanPath = rawPath.replace(/^(\.\.\/)+/, '');
@@ -114,10 +115,10 @@ export function downloadNativePluginZip(): number {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'nocturn-sequencer-v1.6.0.0-vst3-au.zip';
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  return entries.length;
+  return { count: entries.length, filename };
 }
