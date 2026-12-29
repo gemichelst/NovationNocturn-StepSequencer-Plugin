@@ -1,0 +1,600 @@
+#include "NocturnMappingEngine.h"
+
+namespace nocturn
+{
+
+const std::array<NocturnMappingEngine::PresetMeta, 3>& NocturnMappingEngine::getPresets()
+{
+    static const std::array<PresetMeta, 3> kPresets {{
+        {
+            PresetKey::NocturnMidi,
+            "MIDI (Virtual)",
+            "nocturn-midi.json",
+            "Default config launched by novationNocturn script. Virtual MIDI port \"autocrap\" on Channel 13."
+        },
+        {
+            PresetKey::NocturnOsc,
+            "OSC (Accumulate)",
+            "nocturn-osc.json",
+            "Bridges Nocturn controls to local UDP OSC endpoints (9900/9901/9902) with accumulated knob & toggle button states."
+        },
+        {
+            PresetKey::NocturnOscRaw,
+            "OSC (Raw)",
+            "nocturn-osc-raw.json",
+            "Forwards raw relative deltas and raw button events over OSC (127.0.0.1:9900-9902)."
+        }
+    }};
+    return kPresets;
+}
+
+NocturnMappingEngine::PresetMeta NocturnMappingEngine::getPresetMeta(PresetKey key)
+{
+    return getPresets()[static_cast<size_t>(key)];
+}
+
+juce::String NocturnMappingEngine::getPresetJson(PresetKey key)
+{
+    switch (key)
+    {
+        case PresetKey::NocturnMidi:
+            return R"json({
+  "vendor_id": 4661,
+  "product_id": 10,
+  "in_endpoint": 1,
+  "out_endpoint": 2,
+  "interface": {
+    "Midi": {
+      "client_name": "autocrap",
+      "out_port": { "Virtual": "autocrap" },
+      "in_port": { "Virtual": "autocrap" }
+    }
+  },
+  "mappings": [
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knob{i}",
+          "ctrl_in_num": 64,
+          "ctrl_out_num": 64,
+          "ctrl_kind": { "Relative": { "mode": "Accumulate" } },
+          "midi": { "channel": 13, "kind": "Cc", "num": 64 }
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knob{i}Touch",
+          "ctrl_in_num": 95,
+          "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+          "midi": { "channel": 13, "kind": "Cc", "num": 95 }
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 16,
+        "mapping": {
+          "name": "button{i}",
+          "ctrl_in_num": 112,
+          "ctrl_out_num": 112,
+          "ctrl_kind": { "OnOff": { "mode": "Toggle" } },
+          "midi": { "channel": 13, "kind": "Cc", "num": 112 }
+        }
+      }
+    },
+    {
+      "Single": {
+        "name": "xfader",
+        "ctrl_in_sequence": [72, 73],
+        "ctrl_kind": "EightBit",
+        "midi": { "channel": 13, "kind": "Cc", "num": 72 }
+      }
+    },
+    {
+      "Single": {
+        "name": "xfaderTouch",
+        "ctrl_in_num": 83,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi": { "channel": 13, "kind": "Cc", "num": 83 }
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDial",
+        "ctrl_in_num": 74,
+        "ctrl_out_num": 80,
+        "ctrl_kind": { "Relative": { "mode": "Accumulate" } },
+        "midi": { "channel": 13, "kind": "Cc", "num": 74 }
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDialTouch",
+        "ctrl_in_num": 82,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi": { "channel": 13, "kind": "Cc", "num": 82 }
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDialButton",
+        "ctrl_in_num": 81,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi": { "channel": 13, "kind": "Cc", "num": 81 }
+      }
+    }
+  ]
+})json";
+
+        case PresetKey::NocturnOsc:
+            return R"json({
+  "vendor_id": 4661,
+  "product_id": 10,
+  "in_endpoint": 1,
+  "out_endpoint": 2,
+  "interface": {
+    "Osc": {
+      "host_addr": "127.0.0.1:9900",
+      "out_addr": "127.0.0.1:9901",
+      "in_addr": "127.0.0.1:9902"
+    }
+  },
+  "mappings": [
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knob{i}",
+          "ctrl_in_num": 64,
+          "ctrl_out_num": 64,
+          "midi_num": 0,
+          "ctrl_kind": { "Relative": { "mode": "Accumulate" } },
+          "midi_kind": "Cc"
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knobTouch{i}",
+          "ctrl_in_num": 96,
+          "midi_num": 0,
+          "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+          "midi_kind": "Cc"
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 16,
+        "mapping": {
+          "name": "button{i}",
+          "ctrl_in_num": 112,
+          "ctrl_out_num": 112,
+          "midi_num": 0,
+          "ctrl_kind": { "OnOff": { "mode": "Toggle" } },
+          "midi_kind": "Cc"
+        }
+      }
+    },
+    {
+      "Single": {
+        "name": "xfader",
+        "ctrl_in_sequence": [72, 73],
+        "midi_num": 20,
+        "ctrl_kind": "EightBit",
+        "midi_kind": "CoarseFine"
+      }
+    },
+    {
+      "Single": {
+        "name": "xfaderTouch",
+        "ctrl_in_num": 83,
+        "midi_num": 20,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi_kind": "Cc"
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDial",
+        "ctrl_in_num": 74,
+        "ctrl_out_num": 80,
+        "midi_num": 10,
+        "ctrl_kind": { "Relative": { "mode": "Accumulate" } },
+        "midi_kind": "Cc"
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDialButton",
+        "ctrl_in_num": 81,
+        "midi_num": 10,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi_kind": "Cc"
+      }
+    }
+  ]
+})json";
+
+        case PresetKey::NocturnOscRaw:
+            return R"json({
+  "vendor_id": 4661,
+  "product_id": 10,
+  "in_endpoint": 1,
+  "out_endpoint": 2,
+  "interface": {
+    "Osc": {
+      "host_addr": "127.0.0.1:9900",
+      "out_addr": "127.0.0.1:9901",
+      "in_addr": "127.0.0.1:9902"
+    }
+  },
+  "mappings": [
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knob{i}",
+          "ctrl_in_num": 64,
+          "ctrl_out_num": 64,
+          "midi_num": 0,
+          "ctrl_kind": { "Relative": { "mode": "Raw" } },
+          "midi_kind": "Cc"
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 8,
+        "mapping": {
+          "name": "knobTouch{i}",
+          "ctrl_in_num": 96,
+          "midi_num": 0,
+          "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+          "midi_kind": "Cc"
+        }
+      }
+    },
+    {
+      "Range": {
+        "count": 16,
+        "mapping": {
+          "name": "button{i}",
+          "ctrl_in_num": 112,
+          "ctrl_out_num": 112,
+          "midi_num": 0,
+          "ctrl_kind": { "OnOff": { "mode": "Raw" } },
+          "midi_kind": "Cc"
+        }
+      }
+    },
+    {
+      "Single": {
+        "name": "xfader",
+        "ctrl_in_sequence": [72, 73],
+        "midi_num": 20,
+        "ctrl_kind": "EightBit",
+        "midi_kind": "CoarseFine"
+      }
+    },
+    {
+      "Single": {
+        "name": "xfaderTouch",
+        "ctrl_in_num": 83,
+        "midi_num": 20,
+        "ctrl_kind": { "OnOff": { "mode": "Momentary" } },
+        "midi_kind": "Cc"
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDial",
+        "ctrl_in_num": 74,
+        "ctrl_out_num": 80,
+        "midi_num": 10,
+        "ctrl_kind": { "Relative": { "mode": "Raw" } },
+        "midi_kind": "Cc"
+      }
+    },
+    {
+      "Single": {
+        "name": "speedDialButton",
+        "ctrl_in_num": 81,
+        "midi_num": 10,
+        "ctrl_kind": { "OnOff": { "mode": "Raw" } },
+        "midi_kind": "Cc"
+      }
+    }
+  ]
+})json";
+    }
+    return {};
+}
+
+static void describeCtrlKind(const juce::var& kind, juce::String& outLogic, juce::String& outMode)
+{
+    if (kind.isString() && kind.toString() == "EightBit")
+    {
+        outLogic = "EightBitLogic";
+        outMode = "EightBit";
+        return;
+    }
+    if (auto* obj = kind.getDynamicObject())
+    {
+        if (obj->hasProperty("Relative"))
+        {
+            outLogic = "RelativeLogic";
+            if (auto* r = obj->getProperty("Relative").getDynamicObject())
+                outMode = r->getProperty("mode").toString();
+            else
+                outMode = "Accumulate";
+            return;
+        }
+        if (obj->hasProperty("OnOff"))
+        {
+            outLogic = "OnOffLogic";
+            if (auto* o = obj->getProperty("OnOff").getDynamicObject())
+                outMode = o->getProperty("mode").toString();
+            else
+                outMode = "Momentary";
+            return;
+        }
+    }
+    outLogic = "OnOffLogic";
+    outMode = "Momentary";
+}
+
+static ExpandedControl buildExpanded(const juce::var& mapping, int offset)
+{
+    ExpandedControl c;
+    auto* m = mapping.getDynamicObject();
+    if (!m) return c;
+
+    c.name = m->getProperty("name").toString().replace("{i}", juce::String(offset));
+    c.id = c.name + "-" + juce::String(offset);
+    c.oscAddr = "/" + c.name;
+    describeCtrlKind(m->getProperty("ctrl_kind"), c.logicType, c.mode);
+
+    if (m->hasProperty("ctrl_in_num"))
+        c.ctrlInNum = static_cast<int>(m->getProperty("ctrl_in_num")) + offset;
+    if (m->hasProperty("ctrl_out_num"))
+        c.ctrlOutNum = static_cast<int>(m->getProperty("ctrl_out_num")) + offset;
+    if (const auto* seq = m->getProperty("ctrl_in_sequence").getArray())
+    {
+        for (const auto& sv : *seq)
+            c.ctrlInSequence.push_back(static_cast<int>(sv));
+    }
+
+    if (auto* midi = m->getProperty("midi").getDynamicObject())
+    {
+        c.midiChannel = static_cast<int>(midi->getProperty("channel"));
+        c.midiKind = midi->getProperty("kind").toString();
+        if (midi->hasProperty("num"))
+            c.midiNum = static_cast<int>(midi->getProperty("num")) + offset;
+    }
+    else
+    {
+        c.midiKind = m->hasProperty("midi_kind") ? m->getProperty("midi_kind").toString() : "Cc";
+        if (m->hasProperty("midi_num"))
+            c.midiNum = static_cast<int>(m->getProperty("midi_num")) + offset;
+    }
+    return c;
+}
+
+bool NocturnMappingEngine::parseConfig(const juce::String& jsonText,
+                                       juce::var& outConfig,
+                                       std::vector<ExpandedControl>& outControls,
+                                       juce::String& outError)
+{
+    juce::var parsed;
+    const auto res = juce::JSON::parse(jsonText, parsed);
+    if (res.failed())
+    {
+        outError = res.getErrorMessage();
+        return false;
+    }
+
+    auto* root = parsed.getDynamicObject();
+    if (!root || !root->hasProperty("interface") || !root->getProperty("mappings").isArray())
+    {
+        outError = "Config must include \"interface\" and \"mappings\" array.";
+        return false;
+    }
+
+    outControls.clear();
+    if (const auto* arr = root->getProperty("mappings").getArray())
+    {
+        for (const auto& entry : *arr)
+        {
+            auto* eo = entry.getDynamicObject();
+            if (!eo) continue;
+            if (eo->hasProperty("Range"))
+            {
+                if (auto* r = eo->getProperty("Range").getDynamicObject())
+                {
+                    const int count = juce::jlimit(0, 128, static_cast<int>(r->getProperty("count")));
+                    const auto m = r->getProperty("mapping");
+                    for (int i = 0; i < count; ++i)
+                        outControls.push_back(buildExpanded(m, i));
+                }
+            }
+            else if (eo->hasProperty("Single"))
+            {
+                outControls.push_back(buildExpanded(eo->getProperty("Single"), 0));
+            }
+        }
+    }
+
+    outConfig = parsed;
+    outError.clear();
+    return true;
+}
+
+bool NocturnMappingEngine::isMidiInterface(const juce::var& config)
+{
+    if (auto* r = config.getDynamicObject())
+        if (auto* iface = r->getProperty("interface").getDynamicObject())
+            return iface->hasProperty("Midi");
+    return true;
+}
+
+juce::String NocturnMappingEngine::getOscOutAddr(const juce::var& config)
+{
+    if (auto* r = config.getDynamicObject())
+        if (auto* iface = r->getProperty("interface").getDynamicObject())
+            if (auto* osc = iface->getProperty("Osc").getDynamicObject())
+                if (osc->hasProperty("out_addr"))
+                    return osc->getProperty("out_addr").toString();
+    return "127.0.0.1:9901";
+}
+
+int NocturnMappingEngine::getInEndpoint(const juce::var& config)
+{
+    if (auto* r = config.getDynamicObject())
+        if (r->hasProperty("in_endpoint"))
+            return static_cast<int>(r->getProperty("in_endpoint"));
+    return protocol::kInEndpoint;
+}
+
+int NocturnMappingEngine::getOutEndpoint(const juce::var& config)
+{
+    if (auto* r = config.getDynamicObject())
+        if (r->hasProperty("out_endpoint"))
+            return static_cast<int>(r->getProperty("out_endpoint"));
+    return protocol::kOutEndpoint;
+}
+
+int NocturnMappingEngine::getVendorId(const juce::var& config)
+{
+    if (auto* r = config.getDynamicObject())
+        if (r->hasProperty("vendor_id"))
+            return static_cast<int>(r->getProperty("vendor_id"));
+    return protocol::kVendorId;
+}
+
+int NocturnMappingEngine::getProductId(const juce::var& config)
+{
+    if (auto* r = config.getDynamicObject())
+        if (r->hasProperty("product_id"))
+            return static_cast<int>(r->getProperty("product_id"));
+    return protocol::kProductId;
+}
+
+juce::StringArray NocturnMappingEngine::generateStartupTrace(const juce::var& config,
+                                                             const std::vector<ExpandedControl>& controls)
+{
+    const int vid = getVendorId(config);
+    const int pid = getProductId(config);
+    const int inEp = getInEndpoint(config);
+    const int outEp = getOutEndpoint(config);
+
+    juce::StringArray lines;
+    lines.add("[*] config loaded: vendor_id=" + juce::String(vid) + " (" + formatHexWord(vid) +
+              "), product_id=" + juce::String(pid) + " (" + formatHexWord(pid) + ")");
+    lines.add("[*] active configuration: 1");
+    lines.add("[*] manufacturer: Some(\"Novation DMS Ltd\")");
+    lines.add("[*] product: Some(\"Nocturn\")");
+    lines.add("[*] control in endpoint: address=" + juce::String(128 + inEp) +
+              " (" + formatHexByte(128 + inEp) + "), Interrupt, In");
+    lines.add("[*] control out endpoint: address=" + juce::String(outEp) +
+              " (" + formatHexByte(outEp) + "), Interrupt, Out");
+
+    for (const auto& ctrl : controls)
+    {
+        const juce::String outStr = ctrl.ctrlOutNum >= 0 ? juce::String(ctrl.ctrlOutNum) : "None";
+        if (ctrl.logicType == "RelativeLogic")
+        {
+            lines.add("[*] adding RelativeLogic { mode: " + ctrl.mode +
+                      ", ctrl_in_num: " + juce::String(ctrl.ctrlInNum) +
+                      ", ctrl_out_num: " + outStr +
+                      ", osc_addr: \"" + ctrl.oscAddr + "\" }");
+        }
+        else if (ctrl.logicType == "OnOffLogic")
+        {
+            lines.add("[*] adding OnOffLogic { mode: " + ctrl.mode +
+                      ", ctrl_in_num: " + juce::String(ctrl.ctrlInNum) +
+                      ", ctrl_out_num: " + outStr +
+                      ", osc_addr: \"" + ctrl.oscAddr + "\" }");
+        }
+        else
+        {
+            juce::StringArray seq;
+            for (int v : ctrl.ctrlInSequence) seq.add(juce::String(v));
+            lines.add("[*] adding EightBitLogic { ctrl_in_sequence: [" + seq.joinIntoString(", ") +
+                      "], osc_addr: \"" + ctrl.oscAddr + "\" }");
+        }
+    }
+    return lines;
+}
+
+static juce::String xmlEsc(const juce::String& s)
+{
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+}
+
+juce::String NocturnMappingEngine::generatePlistXml(const PlistSettings& settings)
+{
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+           "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+           "<plist version=\"1.0\">\n"
+           "<dict>\n"
+           "\t<key>UserName</key>\n\t<string>" + xmlEsc(settings.userName) + "</string>\n"
+           "\t<key>StandardOutPath</key>\n\t<string>" + xmlEsc(settings.stdoutPath) + "</string>\n"
+           "\t<key>StandardErrorPath</key>\n\t<string>" + xmlEsc(settings.stderrPath) + "</string>\n"
+           "\t<key>Label</key>\n\t<string>" + xmlEsc(settings.label) + "</string>\n"
+           "\t<key>Program</key>\n\t<string>" + xmlEsc(settings.binPath) + "</string>\n"
+           "\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>" + xmlEsc(settings.binPath) + "</string>\n\t</array>\n"
+           "\t<key>LaunchEvents</key>\n\t<dict>\n"
+           "\t\t<key>com.apple.iokit.matching</key>\n\t\t<dict>\n"
+           "\t\t\t<key>com.apple.device-attach</key>\n\t\t\t<dict>\n"
+           "\t\t\t\t<key>idVendor</key>\n\t\t\t\t<integer>" + juce::String(settings.vendorId) + "</integer>\n"
+           "\t\t\t\t<key>idProduct</key>\n\t\t\t\t<integer>" + juce::String(settings.productId) + "</integer>\n"
+           "\t\t\t\t<key>IOProviderClass</key>\n\t\t\t\t<string>IOUSBDevice</string>\n"
+           "\t\t\t\t<key>IOMatchLaunchStream</key>\n\t\t\t\t<true/>\n"
+           "\t\t\t</dict>\n\t\t</dict>\n\t</dict>\n</dict>\n</plist>";
+}
+
+juce::String NocturnMappingEngine::generateLauncherScript(const PlistSettings& settings)
+{
+    return "#!/bin/bash\n"
+           "d=$( date '+%Y-%m-%d_%H%M%S' )\n"
+           "binDir=\"$(dirname \"" + settings.binPath + "\")\"\n"
+           "logDir=\"$(dirname \"" + settings.stdoutPath + "\")\"\n"
+           "logFile=\"" + settings.stdoutPath + "\"\n"
+           "logFileE=\"" + settings.stderrPath + "\"\n"
+           "logFileD=\"$logDir/novationNocturn-$d.log\"\n"
+           "logFileCount=$( ls -1q \"$logDir\"/novationNocturn-20* 2>/dev/null | wc -l )\n\n"
+           "function logger () {\n"
+           "\tcurDate=$( date '+%Y-%m-%d_%H:%M:%S' )\n"
+           "\techo \"\" >> \"$logFile\"\n"
+           "\techo \"$curDate   $1\" >> \"$logFile\"\n"
+           "}\n\n"
+           "if [[ $logFileCount -ge 10 ]]\n"
+           "then\n"
+           "\tlogger \"found $logFileCount datelog files > deleting\"\n"
+           "\trm -f \"$logDir\"/novationNocturn-20*.log\n"
+           "\tlogger \"deleted $logFileCount datelog files\"\n"
+           "\trm -f \"$logFileE\"\n"
+           "\ttouch \"$logFileE\"\n"
+           "\tlogger \"reset errorlog file\"\n"
+           "fi\n\n"
+           "touch \"$logFileD\"\n"
+           "logger \"created datelog file\"\n\n"
+           "\"$binDir/autocrap/autocrap\" -c \"" + settings.configPath + "\"\n";
+}
+
+const ExpandedControl* NocturnMappingEngine::findControl(const std::vector<ExpandedControl>& controls,
+                                                         const juce::String& name)
+{
+    for (const auto& c : controls)
+        if (c.name == name) return &c;
+    return nullptr;
+}
+
+} // namespace nocturn

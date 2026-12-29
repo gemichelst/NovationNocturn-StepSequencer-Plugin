@@ -1,0 +1,1434 @@
+#include "StepSequencerComponent.h"
+#include "Theme.h"
+
+namespace nocturn
+{
+
+StepSequencerComponent::StepSequencerComponent(NovationNocturnProcessor& proc)
+    : proc_(proc)
+{
+    // Transport bar
+    playBtn_.onClick = [this]()
+    {
+        proc_.getSequencer().togglePlay();
+        refresh();
+    };
+    addAndMakeVisible(playBtn_);
+
+    bpmSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
+    bpmSlider_.setRange(60.0, 200.0, 1.0);
+    bpmSlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    bpmSlider_.onValueChange = [this]()
+    {
+        proc_.getSequencer().setBpm(static_cast<int>(bpmSlider_.getValue()));
+        repaint();
+    };
+    addAndMakeVisible(bpmSlider_);
+
+    swingSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
+    swingSlider_.setRange(0.0, 65.0, 1.0);
+    swingSlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    swingSlider_.onValueChange = [this]()
+    {
+        proc_.getSequencer().setSwing(static_cast<int>(swingSlider_.getValue()));
+        repaint();
+    };
+    addAndMakeVisible(swingSlider_);
+
+    hostSyncToggle_.onClick = [this]() { proc_.setSyncToHost(hostSyncToggle_.getToggleState()); };
+    addAndMakeVisible(hostSyncToggle_);
+
+    const auto& presets = getPatternPresets();
+    for (int i = 0; i < static_cast<int>(presets.size()); ++i)
+        presetCombo_.addItem("Preset: " + juce::String(presets[static_cast<size_t>(i)].name), i + 1);
+    presetCombo_.setSelectedId(1, juce::dontSendNotification);
+    presetCombo_.onChange = [this]()
+    {
+        const int idx = presetCombo_.getSelectedId() - 1;
+        if (idx >= 0 && idx < static_cast<int>(getPatternPresets().size()))
+        {
+            proc_.handleSelectPatternPreset(getPatternPresets()[static_cast<size_t>(idx)].id);
+            refresh();
+        }
+    };
+    addAndMakeVisible(presetCombo_);
+
+    midiCfgBtn_.setColour(juce::TextButton::buttonColourId, theme::kZinc950);
+    midiCfgBtn_.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+    midiCfgBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc200);
+    midiCfgBtn_.onClick = [this]()
+    {
+        fileChooser_ = std::make_unique<juce::FileChooser>(
+            "Export nocturn-sequencer-midi.json",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("nocturn-sequencer-midi.json"),
+            "*.json");
+        fileChooser_->launchAsync(juce::FileBrowserComponent::saveMode, [](const juce::FileChooser& fc)
+        {
+            auto f = fc.getResult();
+            if (f != juce::File{})
+                f.replaceWithText(NocturnMappingEngine::getPresetJson(PresetKey::NocturnMidi));
+        });
+    };
+    addAndMakeVisible(midiCfgBtn_);
+
+    // Saved Patterns bank
+    patternNameEd_.setTextToShowWhenEmpty("Pattern name...", theme::kZinc500);
+    patternNameEd_.setFont(theme::uiFont(12.0f));
+    patternNameEd_.setColour(juce::TextEditor::backgroundColourId, theme::kZinc950);
+    patternNameEd_.setColour(juce::TextEditor::outlineColourId, theme::kZinc700);
+    patternNameEd_.setColour(juce::TextEditor::textColourId, theme::kZinc100);
+    addAndMakeVisible(patternNameEd_);
+
+    savePatternBtn_.setColour(juce::TextButton::buttonColourId, theme::kAmber500);
+    savePatternBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc950);
+    savePatternBtn_.setColour(juce::ComboBox::outlineColourId, theme::kAmber400);
+    savePatternBtn_.onClick = [this]()
+    {
+        proc_.handleSavePattern(patternNameEd_.getText());
+        patternNameEd_.clear();
+        refresh(true);
+    };
+    addAndMakeVisible(savePatternBtn_);
+
+    exportPatBtn_.setColour(juce::TextButton::buttonColourId, theme::kZinc950);
+    exportPatBtn_.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+    exportPatBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc300);
+    exportPatBtn_.onClick = [this]()
+    {
+        const juce::String json = proc_.getSequencer().exportPatternsToJson();
+        fileChooser_ = std::make_unique<juce::FileChooser>(
+            "Export Saved Pattern Bank",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("nocturn-saved-patterns.json"),
+            "*.json");
+        fileChooser_->launchAsync(juce::FileBrowserComponent::saveMode, [json](const juce::FileChooser& fc)
+        {
+            auto f = fc.getResult();
+            if (f != juce::File{}) f.replaceWithText(json);
+        });
+    };
+    addAndMakeVisible(exportPatBtn_);
+
+    importPatBtn_.setColour(juce::TextButton::buttonColourId, theme::kZinc950);
+    importPatBtn_.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+    importPatBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc300);
+    importPatBtn_.onClick = [this]()
+    {
+        fileChooser_ = std::make_unique<juce::FileChooser>(
+            "Import Saved Pattern Bank",
+            juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
+            "*.json");
+        fileChooser_->launchAsync(juce::FileBrowserComponent::openMode, [this](const juce::FileChooser& fc)
+        {
+            auto f = fc.getResult();
+            if (f != juce::File{})
+            {
+                const int n = proc_.getSequencer().importPatternsFromJson(f.loadFileAsString());
+                proc_.setMidiNotice(n > 0
+                    ? ("Imported " + juce::String(n) + " pattern" + (n == 1 ? "" : "s") + " from \"" + f.getFileName() + "\".")
+                    : ("No valid patterns found in \"" + f.getFileName() + "\"."));
+                refresh(true);
+            }
+        });
+    };
+    addAndMakeVisible(importPatBtn_);
+
+    // Surface header buttons
+    auto styleMutedBtn = [](juce::TextButton& b, juce::Colour bg = theme::kZinc800)
+    {
+        b.setColour(juce::TextButton::buttonColourId, bg);
+        b.setColour(juce::ComboBox::outlineColourId, theme::kZinc700);
+        b.setColour(juce::TextButton::textColourOffId, theme::kZinc200);
+    };
+    styleMutedBtn(syncLedsBtn_);
+    styleMutedBtn(triggerBtn_);
+    styleMutedBtn(clearLaneBtn_, theme::kZinc950);
+    syncLedsBtn_.onClick  = [this]() { proc_.syncHardwareLeds(true); };
+    triggerBtn_.onClick   = [this]() { proc_.auditionSample(proc_.getSequencer().getSelectedSample()); };
+    clearLaneBtn_.onClick = [this]() { proc_.handleClearTrack(proc_.getSequencer().getSelectedSample()); refresh(); };
+    addAndMakeVisible(syncLedsBtn_);
+    addAndMakeVisible(triggerBtn_);
+    addAndMakeVisible(clearLaneBtn_);
+
+    // 8-attribute bar
+    const auto& attrs = getKnobAttributes();
+    for (int i = 0; i < 8; ++i)
+    {
+        auto& b = attrBtns_[static_cast<size_t>(i)];
+        const juce::String lbl = juce::String(attrs[static_cast<size_t>(i)].shortLabel) + " · " +
+                                 juce::String(attrs[static_cast<size_t>(i)].label)
+                                     .replace("ADSR ", "").replace("FX ", "").replace(" Cutoff", "");
+        b.setButtonText(lbl);
+        b.onClick = [this, i]() { proc_.handleSelectAttrIndex(i); refresh(); };
+        addAndMakeVisible(b);
+    }
+
+    // K1-K8 sample encoders
+    for (int i = 0; i < 8; ++i)
+    {
+        auto& sel = trackSelectBtns_[static_cast<size_t>(i)];
+        sel.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+        sel.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+        sel.onClick = [this, i]() { proc_.handleSelectSample(i, true); refresh(); };
+        addAndMakeVisible(sel);
+
+        trackKnobs_[static_cast<size_t>(i)] = std::make_unique<RotaryEncoderComponent>(
+            RotaryEncoderComponent::Size::Medium, RotaryEncoderComponent::Accent::Cyan);
+        trackKnobs_[static_cast<size_t>(i)]->onChange = [this, i](int v, int d)
+        {
+            const auto attr = static_cast<KnobAttribute>(proc_.getSequencer().getSelectedAttrIndex());
+            proc_.handleKnobParamChange(i, attr, v, d);
+            refresh();
+        };
+        trackKnobs_[static_cast<size_t>(i)]->onTouchChange = [this, i](bool t)
+        {
+            if (t) proc_.handleSelectSample(i, false);
+            proc_.handleKnobTouch(i, t);
+            refresh();
+        };
+        addAndMakeVisible(*trackKnobs_[static_cast<size_t>(i)]);
+
+        auto& mute = trackMuteBtns_[static_cast<size_t>(i)];
+        mute.setButtonText("M");
+        mute.onClick = [this, i]() { proc_.getSequencer().toggleMute(i); refresh(); };
+        addAndMakeVisible(mute);
+
+        auto& load = trackLoadBtns_[static_cast<size_t>(i)];
+        load.setButtonText("WAV");
+        load.setColour(juce::TextButton::buttonColourId, theme::kZinc900);
+        load.setColour(juce::TextButton::textColourOffId, theme::kZinc400);
+        load.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+        load.onClick = [this, i]()
+        {
+            fileChooser_ = std::make_unique<juce::FileChooser>(
+                "Load Sample for K" + juce::String(i + 1),
+                juce::File::getSpecialLocation(juce::File::userMusicDirectory),
+                "*.wav;*.aif;*.aiff;*.mp3;*.ogg;*.flac");
+            fileChooser_->launchAsync(juce::FileBrowserComponent::openMode, [this, i](const juce::FileChooser& fc)
+            {
+                auto f = fc.getResult();
+                if (f != juce::File{}) { proc_.handleLoadCustomSample(i, f); refresh(); }
+            });
+        };
+        addAndMakeVisible(load);
+
+        auto& rev = trackRevertBtns_[static_cast<size_t>(i)];
+        rev.setButtonText("R");
+        rev.setColour(juce::TextButton::buttonColourId, theme::kZinc900);
+        rev.setColour(juce::TextButton::textColourOffId, theme::kAmber300);
+        rev.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+        rev.onClick = [this, i]() { proc_.handleResetCustomSample(i); refresh(); };
+        addAndMakeVisible(rev);
+    }
+
+    // Speed Dial column
+    speedDial_ = std::make_unique<RotaryEncoderComponent>(
+        RotaryEncoderComponent::Size::Large, RotaryEncoderComponent::Accent::Cyan);
+    speedDial_->onChange = [this](int v, int d) { proc_.handleSpeedDialSequencerChange(v, d); refresh(); };
+    speedDial_->onTouchChange = [this](bool t) { proc_.setVirtualSpeedDialTouch(t); };
+    addAndMakeVisible(*speedDial_);
+
+    shiftToggleBtn_.onClick = [this]() { proc_.handleToggleShift(); refresh(); };
+    addAndMakeVisible(shiftToggleBtn_);
+
+    dialPushBtn_.onClick = [this]()
+    {
+        proc_.handleSequencerSpeedDialButton(true);
+        proc_.handleSequencerSpeedDialButton(false);
+        refresh();
+    };
+    addAndMakeVisible(dialPushBtn_);
+
+    // Length & Page controls
+    const int lens[3] = { 16, 32, 64 };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& b = lenBtns_[static_cast<size_t>(i)];
+        b.setButtonText(juce::String(lens[i]));
+        b.onClick = [this, l = lens[i]]()
+        {
+            proc_.handleSetTrackLength(proc_.getSequencer().getSelectedSample(), static_cast<StepLength>(l));
+            refresh();
+        };
+        addAndMakeVisible(b);
+    }
+    applyAllLenBtn_.setColour(juce::TextButton::buttonColourId, theme::kZinc900);
+    applyAllLenBtn_.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+    applyAllLenBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc300);
+    applyAllLenBtn_.onClick = [this]()
+    {
+        const auto len = proc_.getSequencer().getTrackSnapshot(proc_.getSequencer().getSelectedSample()).stepLength;
+        proc_.handleSetAllTracksLength(len);
+        refresh();
+    };
+    addAndMakeVisible(applyAllLenBtn_);
+
+    for (int p = 0; p < 4; ++p)
+    {
+        auto& b = pageBtns_[static_cast<size_t>(p)];
+        b.setButtonText(juce::String(p * 16 + 1) + "-" + juce::String(p * 16 + 16));
+        b.onClick = [this, p]() { proc_.handleSelectPage(p); refresh(); };
+        addAndMakeVisible(b);
+    }
+    copyPageBtn_.setColour(juce::TextButton::buttonColourId, theme::kZinc900);
+    copyPageBtn_.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+    copyPageBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc300);
+    copyPageBtn_.onClick = [this]()
+    {
+        proc_.handleCopyPageToNext(proc_.getSequencer().getSelectedSample(), proc_.getSequencer().getActivePage());
+        refresh();
+    };
+    addAndMakeVisible(copyPageBtn_);
+
+    followBtn_.onClick = [this]() { proc_.handleToggleFollowPlayhead(); refresh(); };
+    addAndMakeVisible(followBtn_);
+
+    toggleVelBtn_.setColour(juce::TextButton::buttonColourId, theme::kZinc950);
+    toggleVelBtn_.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+    toggleVelBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc300);
+    toggleVelBtn_.onClick = [this]() { showVelocityLane_ = !showVelocityLane_; refresh(true); };
+    addAndMakeVisible(toggleVelBtn_);
+
+    // Running Light / MIDI Out controls
+    chaseModeCombo_.addItem("Smooth Trail (Comet)", 1);
+    chaseModeCombo_.addItem("Running Light (Pulse On)", 2);
+    chaseModeCombo_.addItem("TR Invert", 3);
+    chaseModeCombo_.addItem("Empty Steps Only", 4);
+    chaseModeCombo_.addItem("Off", 5);
+    chaseModeCombo_.onChange = [this]()
+    {
+        auto s = proc_.getSequencer().getChaseSettings();
+        s.mode = static_cast<LedChaseMode>(chaseModeCombo_.getSelectedId() - 1);
+        proc_.getSequencer().setChaseSettings(s);
+        repaint();
+    };
+    addAndMakeVisible(chaseModeCombo_);
+
+    for (int ch = 1; ch <= 16; ++ch)
+        midiChCombo_.addItem("Ch " + juce::String(ch) + " (" + formatHexByte(0xB0 | (ch - 1)) + ")", ch);
+    midiChCombo_.onChange = [this]()
+    {
+        auto s = proc_.getSequencer().getChaseSettings();
+        s.midiOutChannel = midiChCombo_.getSelectedId();
+        proc_.getSequencer().setChaseSettings(s);
+        repaint();
+    };
+    addAndMakeVisible(midiChCombo_);
+
+    ledOnCombo_.addItem("127", 1);
+    ledOnCombo_.addItem("1", 2);
+    ledOnCombo_.onChange = [this]()
+    {
+        auto s = proc_.getSequencer().getChaseSettings();
+        s.ledOnValue = ledOnCombo_.getSelectedId() == 2 ? 1 : 127;
+        proc_.getSequencer().setChaseSettings(s);
+        repaint();
+    };
+    addAndMakeVisible(ledOnCombo_);
+
+    gateSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
+    gateSlider_.setRange(15.0, 95.0, 1.0);
+    gateSlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    gateSlider_.onValueChange = [this]()
+    {
+        auto s = proc_.getSequencer().getChaseSettings();
+        s.gatePercent = static_cast<int>(gateSlider_.getValue());
+        proc_.getSequencer().setChaseSettings(s);
+        repaint();
+    };
+    addAndMakeVisible(gateSlider_);
+
+    paceSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
+    paceSlider_.setRange(0.0, 8.0, 1.0);
+    paceSlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    paceSlider_.onValueChange = [this]()
+    {
+        auto s = proc_.getSequencer().getChaseSettings();
+        s.paceMs = static_cast<int>(paceSlider_.getValue());
+        proc_.getSequencer().setChaseSettings(s);
+        repaint();
+    };
+    addAndMakeVisible(paceSlider_);
+
+    testSweepBtn_.setColour(juce::TextButton::buttonColourId, theme::kZinc800);
+    testSweepBtn_.setColour(juce::TextButton::textColourOffId, theme::kAmber200);
+    testSweepBtn_.setColour(juce::ComboBox::outlineColourId, theme::kZinc700);
+    testSweepBtn_.onClick = [this]() { proc_.testLedSweep(); };
+    addAndMakeVisible(testSweepBtn_);
+
+    autoSelectToggle_.onClick = [this]()
+    {
+        auto s = proc_.getSequencer().getChaseSettings();
+        s.autoSelectOnKnobTurn = autoSelectToggle_.getToggleState();
+        proc_.getSequencer().setChaseSettings(s);
+    };
+    autoChToggle_.onClick = [this]()
+    {
+        auto s = proc_.getSequencer().getChaseSettings();
+        s.autoDetectChannel = autoChToggle_.getToggleState();
+        proc_.getSequencer().setChaseSettings(s);
+    };
+    beatRingToggle_.onClick = [this]()
+    {
+        auto s = proc_.getSequencer().getChaseSettings();
+        s.beatRingPulse = beatRingToggle_.getToggleState();
+        proc_.getSequencer().setChaseSettings(s);
+    };
+    addAndMakeVisible(autoSelectToggle_);
+    addAndMakeVisible(autoChToggle_);
+    addAndMakeVisible(beatRingToggle_);
+
+    // Crossfader target buttons
+    const char* xfLabels[3] = { "Swing", "Master", "FX Return" };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& b = xfTargetBtns_[static_cast<size_t>(i)];
+        b.setButtonText(xfLabels[i]);
+        b.onClick = [this, i]()
+        {
+            proc_.getSequencer().setXfaderTarget(static_cast<CrossfaderTarget>(i));
+            refresh();
+        };
+        addAndMakeVisible(b);
+    }
+    xfaderSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
+    xfaderSlider_.setRange(0.0, 255.0, 1.0);
+    xfaderSlider_.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    xfaderSlider_.onValueChange = [this]()
+    {
+        proc_.handleXfaderChange(static_cast<int>(xfaderSlider_.getValue()));
+        repaint();
+    };
+    addAndMakeVisible(xfaderSlider_);
+
+    matrixPageBtn_.onClick = [this]() { matrixFullView_ = false; refresh(); };
+    matrixFullBtn_.onClick = [this]() { matrixFullView_ = true; refresh(); };
+    addAndMakeVisible(matrixPageBtn_);
+    addAndMakeVisible(matrixFullBtn_);
+
+    refresh(true);
+}
+
+int StepSequencerComponent::getPreferredHeight() const noexcept
+{
+    return totalPreferredH_;
+}
+
+void StepSequencerComponent::updatePulseAnimation()
+{
+    const auto& seq = proc_.getSequencer();
+    const int cur = seq.getCurrentStep();
+    const int sw = proc_.getSweepStep();
+    const int sig = sw >= 0 ? (1000 + sw) : cur;
+    if (sig != lastAnimatedStep_ && sig >= 0)
+    {
+        lastAnimatedStep_ = sig;
+        stepHitTimeMs_ = juce::Time::currentTimeMillis();
+    }
+    const double sixteenthMs = (60.0 / std::max(40, seq.getBpm()) / 4.0) * 1000.0;
+    const double pulseDur = juce::jlimit(140.0, 420.0, sixteenthMs * 1.35);
+    const double elapsed = static_cast<double>(juce::Time::currentTimeMillis() - stepHitTimeMs_);
+    pulsePhase_ = static_cast<float>(juce::jlimit(0.0, 1.0, 1.0 - elapsed / pulseDur));
+}
+
+void StepSequencerComponent::refresh(bool forceLayout)
+{
+    updatePulseAnimation();
+
+    const auto& seq = proc_.getSequencer();
+    const auto tracks = seq.getTracksSnapshot();
+    const int sel = seq.getSelectedSample();
+    const int attrIdx = seq.getSelectedAttrIndex();
+    const auto& attr = getKnobAttributes()[static_cast<size_t>(attrIdx)];
+    const auto& activeTrack = tracks[static_cast<size_t>(sel)];
+    const bool shift = seq.isShiftActive();
+    const bool playing = seq.isPlaying();
+    const auto chase = seq.getChaseSettings();
+
+    playBtn_.setButtonText(playing ? "Stop" : "Play");
+    playBtn_.setColour(juce::TextButton::buttonColourId, playing ? theme::kRose500 : theme::kAmber500);
+    playBtn_.setColour(juce::ComboBox::outlineColourId, playing ? theme::kRose400 : theme::kAmber400);
+    playBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc950);
+
+    bpmSlider_.setValue(seq.getBpm(), juce::dontSendNotification);
+    swingSlider_.setValue(seq.getSwing(), juce::dontSendNotification);
+    hostSyncToggle_.setToggleState(proc_.isSyncToHost(), juce::dontSendNotification);
+
+    for (int i = 0; i < 8; ++i)
+    {
+        const bool isAct = (!shift && i == attrIdx);
+        auto& b = attrBtns_[static_cast<size_t>(i)];
+        b.setColour(juce::TextButton::buttonColourId, isAct ? theme::kAmber500.withAlpha(0.16f) : theme::kZinc950);
+        b.setColour(juce::ComboBox::outlineColourId, isAct ? theme::kAmber400 : theme::kZinc800);
+        b.setColour(juce::TextButton::textColourOffId, isAct ? theme::kAmber200 : theme::kZinc400);
+    }
+
+    for (int i = 0; i < 8; ++i)
+    {
+        const auto& t = tracks[static_cast<size_t>(i)];
+        const bool isSel = (i == sel);
+        const int mv = t.params.get(attr.key);
+        const juce::String dispName = t.customSampleName.isNotEmpty()
+            ? t.customSampleName.upToLastOccurrenceOf(".", false, false)
+            : t.name;
+
+        trackSelectBtns_[static_cast<size_t>(i)].setButtonText("K" + juce::String(i + 1) + " · " + dispName);
+        trackSelectBtns_[static_cast<size_t>(i)].setColour(juce::TextButton::textColourOffId, isSel ? theme::kAmber300 : theme::kZinc300);
+
+        auto& k = *trackKnobs_[static_cast<size_t>(i)];
+        k.setAccent(isSel ? RotaryEncoderComponent::Accent::Amber : RotaryEncoderComponent::Accent::Cyan);
+        k.setValue(mv);
+        k.setTouched(isSel);
+        k.setLabels(attr.shortLabel, attr.formatValue(mv) + " · " + juce::String(t.lengthInt()) + "st");
+
+        auto& m = trackMuteBtns_[static_cast<size_t>(i)];
+        m.setColour(juce::TextButton::buttonColourId, t.muted ? theme::kRose500.withAlpha(0.22f) : theme::kZinc900);
+        m.setColour(juce::TextButton::textColourOffId, t.muted ? theme::kRose300 : theme::kZinc400);
+        m.setColour(juce::ComboBox::outlineColourId, t.muted ? theme::kRose400.withAlpha(0.5f) : theme::kZinc800);
+
+        trackRevertBtns_[static_cast<size_t>(i)].setVisible(t.customSampleName.isNotEmpty());
+    }
+
+    const int sdVal = shift ? stepLengthToDialVal(activeTrack.stepLength)
+                            : static_cast<int>(std::round((attrIdx / 7.0) * 127.0));
+    speedDial_->setAccent(shift ? RotaryEncoderComponent::Accent::Amber : RotaryEncoderComponent::Accent::Cyan);
+    speedDial_->setValue(sdVal);
+    speedDial_->setTouched(shift || proc_.getVirtualSpeedDialTouched());
+    speedDial_->setLabels(shift ? (juce::String(activeTrack.lengthInt()) + " ST") : attr.shortLabel,
+                          shift ? "Turn: 16 / 32 / 64" : "CC 74 / Out 80");
+
+    shiftToggleBtn_.setButtonText(shift ? "SHIFT Active (Done)" : "SHIFT · Steps & Pages");
+    shiftToggleBtn_.setColour(juce::TextButton::buttonColourId, shift ? theme::kCyan400 : theme::kZinc900);
+    shiftToggleBtn_.setColour(juce::TextButton::textColourOffId, shift ? theme::kZinc950 : theme::kCyan300);
+    shiftToggleBtn_.setColour(juce::ComboBox::outlineColourId, shift ? theme::kCyan300 : theme::kZinc700);
+
+    dialPushBtn_.setButtonText(juce::String("Tap: ") + (playing ? "Stop" : "Play") + " · Hold: SHIFT");
+    dialPushBtn_.setColour(juce::TextButton::buttonColourId, theme::kZinc900);
+    dialPushBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc400);
+    dialPushBtn_.setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+
+    const int lens[3] = { 16, 32, 64 };
+    for (int i = 0; i < 3; ++i)
+    {
+        const bool isAct = (activeTrack.lengthInt() == lens[i]);
+        auto& b = lenBtns_[static_cast<size_t>(i)];
+        b.setColour(juce::TextButton::buttonColourId, isAct ? theme::kAmber500 : theme::kZinc900);
+        b.setColour(juce::TextButton::textColourOffId, isAct ? theme::kZinc950 : theme::kZinc400);
+        b.setColour(juce::ComboBox::outlineColourId, isAct ? theme::kAmber400 : theme::kZinc800);
+    }
+    applyAllLenBtn_.setButtonText("Apply " + juce::String(activeTrack.lengthInt()) + " to All");
+
+    const int maxPages = activeTrack.lengthInt() / 16;
+    const int activePage = seq.getActivePage();
+    for (int p = 0; p < 4; ++p)
+    {
+        const bool enabled = p < maxPages;
+        const bool isSel = (activePage == p);
+        auto& b = pageBtns_[static_cast<size_t>(p)];
+        b.setEnabled(enabled);
+        b.setColour(juce::TextButton::buttonColourId, isSel ? theme::kZinc700 : theme::kZinc900);
+        b.setColour(juce::TextButton::textColourOffId, !enabled ? theme::kZinc700 : (isSel ? theme::kZinc100 : theme::kZinc400));
+        b.setColour(juce::ComboBox::outlineColourId, isSel ? theme::kZinc600 : theme::kZinc800);
+    }
+    copyPageBtn_.setVisible(maxPages > 1);
+
+    const bool flw = seq.isFollowPlayhead();
+    followBtn_.setButtonText(flw ? "Follow: On" : "Follow: Off");
+    followBtn_.setColour(juce::TextButton::buttonColourId, flw ? theme::kCyan400.withAlpha(0.16f) : theme::kZinc900);
+    followBtn_.setColour(juce::ComboBox::outlineColourId, flw ? theme::kCyan400.withAlpha(0.65f) : theme::kZinc800);
+    followBtn_.setColour(juce::TextButton::textColourOffId, flw ? theme::kCyan200 : theme::kZinc400);
+
+    toggleVelBtn_.setButtonText(showVelocityLane_ ? "Hide Velocity" : "Show Velocity");
+
+    chaseModeCombo_.setSelectedId(static_cast<int>(chase.mode) + 1, juce::dontSendNotification);
+    midiChCombo_.setSelectedId(chase.midiOutChannel, juce::dontSendNotification);
+    ledOnCombo_.setSelectedId(chase.ledOnValue == 1 ? 2 : 1, juce::dontSendNotification);
+    gateSlider_.setValue(chase.gatePercent, juce::dontSendNotification);
+    paceSlider_.setValue(chase.paceMs, juce::dontSendNotification);
+    autoSelectToggle_.setToggleState(chase.autoSelectOnKnobTurn, juce::dontSendNotification);
+    autoChToggle_.setToggleState(chase.autoDetectChannel, juce::dontSendNotification);
+    beatRingToggle_.setToggleState(chase.beatRingPulse, juce::dontSendNotification);
+
+    const auto xft = seq.getXfaderTarget();
+    for (int i = 0; i < 3; ++i)
+    {
+        const bool isAct = (static_cast<int>(xft) == i);
+        auto& b = xfTargetBtns_[static_cast<size_t>(i)];
+        b.setColour(juce::TextButton::buttonColourId, isAct ? theme::kZinc800 : theme::kZinc950);
+        b.setColour(juce::TextButton::textColourOffId, isAct ? theme::kZinc100 : theme::kZinc400);
+        b.setColour(juce::ComboBox::outlineColourId, isAct ? theme::kZinc700 : theme::kZinc800);
+    }
+    xfaderSlider_.setValue(seq.getXfaderValue(), juce::dontSendNotification);
+
+    int maxLoop = 16;
+    for (const auto& t : tracks) maxLoop = std::max(maxLoop, t.lengthInt());
+    const int pageOff = activePage * 16;
+    matrixPageBtn_.setButtonText("Page " + juce::String(activePage + 1) + " (" + juce::String(pageOff + 1) + "-" + juce::String(pageOff + 16) + ")");
+    matrixFullBtn_.setButtonText("Full " + juce::String(maxLoop) + " Steps");
+    matrixPageBtn_.setColour(juce::TextButton::buttonColourId, !matrixFullView_ ? theme::kZinc800 : theme::kZinc950);
+    matrixPageBtn_.setColour(juce::TextButton::textColourOffId, !matrixFullView_ ? theme::kZinc100 : theme::kZinc400);
+    matrixFullBtn_.setColour(juce::TextButton::buttonColourId, matrixFullView_ ? theme::kZinc800 : theme::kZinc950);
+    matrixFullBtn_.setColour(juce::TextButton::textColourOffId, matrixFullView_ ? theme::kZinc100 : theme::kZinc400);
+
+    // Rebuild saved patterns chips when needed
+    const auto saved = seq.getSavedPatterns();
+    if (saved.size() != savedPatLoadBtns_.size() || forceLayout)
+    {
+        savedPatLoadBtns_.clear();
+        savedPatDelBtns_.clear();
+        for (const auto& pat : saved)
+        {
+            auto loadB = std::make_unique<juce::TextButton>(pat.name + "  " + juce::String(pat.bpm) + " BPM");
+            loadB->setColour(juce::TextButton::buttonColourId, theme::kZinc950);
+            loadB->setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+            loadB->setColour(juce::TextButton::textColourOffId, theme::kZinc100);
+            const auto patId = pat.id;
+            loadB->onClick = [this, patId]() { proc_.handleLoadSavedPattern(patId); refresh(true); };
+            addAndMakeVisible(*loadB);
+            savedPatLoadBtns_.push_back(std::move(loadB));
+
+            auto delB = std::make_unique<juce::TextButton>("x");
+            delB->setColour(juce::TextButton::buttonColourId, theme::kZinc950);
+            delB->setColour(juce::ComboBox::outlineColourId, theme::kZinc800);
+            delB->setColour(juce::TextButton::textColourOffId, theme::kZinc500);
+            delB->onClick = [this, patId]() { proc_.getSequencer().deleteSavedPattern(patId); refresh(true); };
+            addAndMakeVisible(*delB);
+            savedPatDelBtns_.push_back(std::move(delB));
+        }
+        layoutSections();
+    }
+
+    repaint();
+}
+
+void StepSequencerComponent::layoutSections()
+{
+    const int w = getWidth();
+    if (w < 400) return;
+
+    // 1. Transport bar (y: 0..56)
+    playBtn_.setBounds(14, 10, 82, 36);
+    bpmSlider_.setBounds(252, 16, 104, 24);
+    swingSlider_.setBounds(438, 16, 84, 24);
+    hostSyncToggle_.setBounds(564, 16, 86, 24);
+    midiCfgBtn_.setBounds(w - 112, 11, 98, 34);
+    presetCombo_.setBounds(w - 294, 11, 174, 34);
+
+    // 2. Saved Patterns card (y: 72..)
+    const int patY = 72;
+    importPatBtn_.setBounds(w - 76, patY + 12, 62, 28);
+    exportPatBtn_.setBounds(w - 144, patY + 12, 62, 28);
+    savePatternBtn_.setBounds(w - 252, patY + 12, 102, 28);
+    patternNameEd_.setBounds(w - 432, patY + 12, 172, 28);
+
+    savedPatRowHeight_ = 28;
+    int px = 14, py = patY + 52;
+    for (size_t i = 0; i < savedPatLoadBtns_.size(); ++i)
+    {
+        const int cw = 152;
+        if (px + cw + 28 > w - 14 && px > 14)
+        {
+            px = 14;
+            py += 32;
+            savedPatRowHeight_ += 32;
+        }
+        savedPatLoadBtns_[i]->setBounds(px, py, cw, 26);
+        savedPatDelBtns_[i]->setBounds(px + cw + 2, py, 24, 26);
+        px += cw + 34;
+    }
+
+    // 3. Main Hardware Surface card
+    const int mainY = patY + 62 + savedPatRowHeight_ + 16;
+    clearLaneBtn_.setBounds(w - 108, mainY + 20, 88, 28);
+    triggerBtn_.setBounds(w - 202, mainY + 20, 86, 28);
+    syncLedsBtn_.setBounds(w - 290, mainY + 20, 80, 28);
+
+    // Speed Dial 8-attribute bar
+    const int attrY = mainY + 86;
+    const int attrGap = 6;
+    const int attrW = (w - 40 - attrGap * 7) / 8;
+    for (int i = 0; i < 8; ++i)
+        attrBtns_[static_cast<size_t>(i)].setBounds(20 + i * (attrW + attrGap), attrY, attrW, 30);
+
+    // K1-K8 encoders + Speed Dial column
+    const int encY = attrY + 46;
+    const int encH = 212;
+    const int sdW = 198;
+    const int trackAreaW = w - 40 - sdW - 18;
+    const int tGap = 8;
+    const int tw = (trackAreaW - tGap * 7) / 8;
+    for (int i = 0; i < 8; ++i)
+    {
+        const int tx = 20 + i * (tw + tGap);
+        trackSelectBtns_[static_cast<size_t>(i)].setBounds(tx + 2, encY + 8, tw - 4, 22);
+        trackKnobs_[static_cast<size_t>(i)]->setBounds(tx + 2, encY + 42, tw - 4, 114);
+        trackMuteBtns_[static_cast<size_t>(i)].setBounds(tx + 8, encY + 178, 26, 24);
+        trackLoadBtns_[static_cast<size_t>(i)].setBounds(tx + 38, encY + 178, 38, 24);
+        trackRevertBtns_[static_cast<size_t>(i)].setBounds(tx + tw - 28, encY + 178, 22, 24);
+    }
+
+    const int sdX = 20 + trackAreaW + 18;
+    speedDial_->setBounds(sdX + 12, encY + 18, sdW - 24, 132);
+    shiftToggleBtn_.setBounds(sdX + 14, encY + 152, sdW - 28, 24);
+    dialPushBtn_.setBounds(sdX + 14, encY + 180, sdW - 28, 24);
+
+    // Length / Page / Follow bar
+    const int pageBarY = encY + encH + 12;
+    lenBtns_[0].setBounds(96, pageBarY + 9, 38, 26);
+    lenBtns_[1].setBounds(138, pageBarY + 9, 38, 26);
+    lenBtns_[2].setBounds(180, pageBarY + 9, 38, 26);
+    applyAllLenBtn_.setBounds(228, pageBarY + 9, 106, 26);
+
+    followBtn_.setBounds(w - 118, pageBarY + 9, 88, 26);
+    copyPageBtn_.setBounds(w - 220, pageBarY + 9, 94, 26);
+    for (int p = 0; p < 4; ++p)
+        pageBtns_[static_cast<size_t>(p)].setBounds(w - 468 + p * 60, pageBarY + 9, 56, 26);
+
+    // Mirror Strip & Step Header
+    const int mirrorHeaderY = pageBarY + 56;
+    toggleVelBtn_.setBounds(w - 216, mirrorHeaderY, 96, 24);
+    mirrorRect_ = { 20, mirrorHeaderY + 30, w - 40, 34 };
+
+    // 16 Physical Step Buttons (4 beat groups of 4)
+    const int padY = mirrorRect_.getBottom() + 12;
+    const int groupGap = 12;
+    const int padGap = 7;
+    const int groupW = (w - 40 - groupGap * 3) / 4;
+    const int padW = (groupW - padGap * 3) / 4;
+    for (int grp = 0; grp < 4; ++grp)
+    {
+        const int gx = 20 + grp * (groupW + groupGap);
+        for (int s = 0; s < 4; ++s)
+        {
+            const int idx = grp * 4 + s;
+            padRects_[static_cast<size_t>(idx)] = { gx + s * (padW + padGap), padY, padW, 86 };
+        }
+    }
+
+    // Per-Step Velocity Lane
+    int afterPadsY = padY + 98;
+    if (showVelocityLane_ && !proc_.getSequencer().isShiftActive())
+    {
+        const int vGap = 6;
+        const int vw = (w - 64 - vGap * 15) / 16;
+        for (int i = 0; i < 16; ++i)
+            velRects_[static_cast<size_t>(i)] = { 32 + i * (vw + vGap), afterPadsY + 26, vw, 56 };
+        afterPadsY += 108;
+    }
+    else
+    {
+        for (auto& r : velRects_) r = {};
+    }
+
+    // Running Light / MIDI Out Controls
+    const int chaseY = afterPadsY + 12;
+    chaseModeCombo_.setBounds(108, chaseY, 178, 28);
+    midiChCombo_.setBounds(376, chaseY, 114, 28);
+    ledOnCombo_.setBounds(568, chaseY, 62, 28);
+    gateSlider_.setBounds(706, chaseY + 2, 76, 24);
+    paceSlider_.setBounds(874, chaseY + 2, 62, 24);
+    testSweepBtn_.setBounds(w - 134, chaseY, 114, 28);
+
+    autoSelectToggle_.setBounds(20, chaseY + 38, 340, 22);
+    autoChToggle_.setBounds(368, chaseY + 38, 410, 22);
+    beatRingToggle_.setBounds(786, chaseY + 38, 260, 22);
+
+    // Crossfader row
+    const int xfY = chaseY + 78;
+    for (int i = 0; i < 3; ++i)
+        xfTargetBtns_[static_cast<size_t>(i)].setBounds(96 + i * 74, xfY, 70, 26);
+    xfaderSlider_.setBounds(336, xfY + 1, std::max(120, w - 494), 24);
+
+    // 8-Lane Overview Matrix Card
+    const int matCardY = xfY + 54;
+    matrixPageBtn_.setBounds(w - 236, matCardY + 10, 114, 26);
+    matrixFullBtn_.setBounds(w - 116, matCardY + 10, 102, 26);
+    matrixRect_ = { 12, matCardY + 46, w - 24, 8 * 28 + 14 };
+
+    totalPreferredH_ = matrixRect_.getBottom() + 44;
+}
+
+void StepSequencerComponent::resized()
+{
+    layoutSections();
+}
+
+void StepSequencerComponent::paint(juce::Graphics& g)
+{
+    const auto& seq = proc_.getSequencer();
+    const auto tracks = seq.getTracksSnapshot();
+    const int sel = seq.getSelectedSample();
+    const auto& activeTrack = tracks[static_cast<size_t>(sel)];
+    const int attrIdx = seq.getSelectedAttrIndex();
+    const auto& activeAttr = getKnobAttributes()[static_cast<size_t>(attrIdx)];
+    const int activePage = seq.getActivePage();
+    const int pageOff = activePage * 16;
+    const bool shift = seq.isShiftActive();
+    const bool playing = seq.isPlaying();
+    const int currentStep = seq.getCurrentStep();
+    const int sweepStep = proc_.getSweepStep();
+    const auto chase = seq.getChaseSettings();
+    const int w = getWidth();
+
+    const int activeTrackStep = (playing && currentStep >= 0) ? (currentStep % activeTrack.lengthInt()) : -1;
+    const int visibleLocalPlayhead = (sweepStep >= 0)
+        ? sweepStep
+        : ((activeTrackStep >= pageOff && activeTrackStep < pageOff + 16) ? (activeTrackStep - pageOff) : -1);
+    const int prevLocalPlayhead = (chase.mode == LedChaseMode::GlowTrail && visibleLocalPlayhead >= 0)
+        ? (visibleLocalPlayhead == 0 ? (sweepStep >= 0 ? -1 : 15) : visibleLocalPlayhead - 1)
+        : -1;
+    const bool isQuarter = playing && currentStep >= 0 && (currentStep % 4 == 0);
+    const bool isDownbeat = playing && currentStep >= 0 && (currentStep % 16 == 0);
+
+    // 1. Transport bar card
+    theme::drawCard(g, { 0.0f, 0.0f, static_cast<float>(w), 56.0f }, theme::kZinc900, theme::kZinc800, 12.0f);
+    const juce::Rectangle<float> stepBadge(108.0f, 11.0f, 102.0f, 34.0f);
+    if (isDownbeat && pulsePhase_ > 0.1f)
+        theme::drawGlowRect(g, stepBadge, theme::kAmber300, 8.0f, 5.0f, 0.35f * pulsePhase_);
+    theme::drawCard(g, stepBadge, theme::kZinc950,
+                    isDownbeat ? theme::kAmber300 : (isQuarter ? theme::kAmber400.withAlpha(0.65f) : theme::kZinc800),
+                    8.0f);
+    g.setFont(theme::monoFont(12.5f, true));
+    g.setColour(isDownbeat ? theme::kAmber200 : theme::kZinc100);
+    const juce::String stText = "Step " + (activeTrackStep >= 0 ? juce::String(activeTrackStep + 1).paddedLeft('0', 2) : "--") +
+                                " / " + juce::String(activeTrack.lengthInt());
+    g.drawText(stText, stepBadge.toNearestInt(), juce::Justification::centred, false);
+
+    g.setFont(theme::uiFont(11.5f));
+    g.setColour(theme::kZinc300);
+    g.drawText("BPM", 220, 16, 30, 24, juce::Justification::centredLeft, false);
+    g.setFont(theme::monoFont(11.5f, true));
+    g.setColour(theme::kZinc100);
+    g.drawText(juce::String(seq.getBpm()), 360, 16, 32, 24, juce::Justification::centredRight, false);
+
+    g.setFont(theme::uiFont(11.5f));
+    g.setColour(theme::kZinc300);
+    g.drawText("Swing", 398, 16, 38, 24, juce::Justification::centredLeft, false);
+    g.setFont(theme::monoFont(11.5f, true));
+    g.setColour(theme::kZinc100);
+    g.drawText(juce::String(seq.getSwing()) + "%", 524, 16, 34, 24, juce::Justification::centredRight, false);
+
+    // 2. Saved Patterns Card
+    const int patY = 72;
+    const int patH = 62 + savedPatRowHeight_;
+    theme::drawCard(g, { 0.0f, static_cast<float>(patY), static_cast<float>(w), static_cast<float>(patH) },
+                    theme::kZinc900, theme::kZinc800, 12.0f);
+    g.setColour(theme::kZinc100);
+    g.setFont(theme::uiFont(13.5f, true));
+    g.drawText("Saved Patterns", 16, patY + 10, 160, 20, juce::Justification::centredLeft, false);
+    g.setColour(theme::kZinc400);
+    g.setFont(theme::uiFont(11.0f));
+    g.drawText("Saves all 8 tracks (16/32/64 step lengths, velocities, ADSR/FX), BPM & swing in DAW state.",
+               16, patY + 29, std::max(100, w - 460), 16, juce::Justification::centredLeft, true);
+    if (savedPatLoadBtns_.empty())
+    {
+        g.setColour(theme::kZinc500);
+        g.drawText("No custom patterns saved yet. Enter a name and click Save Pattern to store your groove.",
+                   16, patY + 54, w - 32, 20, juce::Justification::centredLeft, true);
+    }
+
+    // 3. Main Hardware Surface Card
+    const int mainY = patY + patH + 16;
+    const int mainBottom = xfaderSlider_.getBottom() + 18;
+    theme::drawCard(g, { 0.0f, static_cast<float>(mainY), static_cast<float>(w), static_cast<float>(mainBottom - mainY) },
+                    theme::kZinc900, theme::kZinc800, 16.0f);
+
+    const juce::String outHex = formatHexByte(protocol::midiCcStatus(chase.midiOutChannel));
+    const juce::String det = proc_.getDetectedMidiInfo();
+    g.setColour(theme::kZinc400);
+    g.setFont(theme::uiFont(11.5f));
+    g.drawText("MIDI Out Ch " + juce::String(chase.midiOutChannel) + " (" + outHex + ")" +
+               (det.isNotEmpty() ? (" · Last hardware input: " + det) : ""),
+               20, mainY + 12, w - 330, 16, juce::Justification::centredLeft, true);
+
+    const juce::String sampleTitle = "K" + juce::String(activeTrack.index + 1) + " · " +
+                                     (activeTrack.customSampleName.isNotEmpty() ? activeTrack.customSampleName : activeTrack.name);
+    g.setColour(theme::kZinc100);
+    g.setFont(theme::uiFont(19.0f, true));
+    g.drawText(sampleTitle, 20, mainY + 28, 300, 26, juce::Justification::centredLeft, true);
+
+    g.setColour(theme::kAmber400);
+    g.setFont(theme::monoFont(13.0f, true));
+    const juce::String attrReadout = shift
+        ? ("SHIFT · Length " + juce::String(activeTrack.lengthInt()) + " steps")
+        : (juce::String(activeAttr.label) + ": " + activeAttr.formatValue(activeTrack.params.get(activeAttr.key)));
+    g.drawText(attrReadout, 230, mainY + 32, 340, 22, juce::Justification::centredLeft, true);
+
+    g.setColour(theme::kZinc800);
+    g.drawHorizontalLine(mainY + 62, 20.0f, static_cast<float>(w - 20));
+
+    // Speed Dial attribute bar label
+    g.setColour(theme::kZinc400);
+    g.setFont(theme::uiFont(11.0f));
+    g.drawText(shift ? "SHIFT active: Rotate Speed Dial (CC 74) or tap B14/B15/B16 to set 16 / 32 / 64 steps; B1-B4 jump pages"
+                     : "Speed Dial Knob Attribute (CC 74 / LED Ring CC 80)",
+               20, mainY + 67, w - 300, 16, juce::Justification::centredLeft, true);
+    g.setColour(theme::kZinc500);
+    g.drawText(shift ? "Hold Speed Dial Push (CC 81) on hardware for SHIFT" : activeAttr.description,
+               w - 340, mainY + 67, 320, 16, juce::Justification::centredRight, true);
+
+    // K1-K8 sample encoder card frames + live hit flash
+    const int encY = mainY + 132;
+    const int sdW = 198;
+    const int trackAreaW = w - 40 - sdW - 18;
+    const int tGap = 8;
+    const int tw = (trackAreaW - tGap * 7) / 8;
+    for (int i = 0; i < 8; ++i)
+    {
+        const auto& t = tracks[static_cast<size_t>(i)];
+        const bool isSel = (i == sel);
+        const bool hitNow = playing && currentStep >= 0 && !t.muted && t.steps[static_cast<size_t>(currentStep % t.lengthInt())];
+        const juce::Rectangle<float> card(static_cast<float>(20 + i * (tw + tGap)), static_cast<float>(encY),
+                                          static_cast<float>(tw), 212.0f);
+        if (hitNow && pulsePhase_ > 0.1f)
+            theme::drawGlowRect(g, card, theme::kAmber300, 12.0f, 5.0f, 0.35f * pulsePhase_);
+        theme::drawCard(g, card,
+                        isSel ? theme::kZinc800.withAlpha(0.8f) : theme::kZinc950,
+                        isSel ? theme::kAmber400 : (hitNow ? theme::kAmber400.withAlpha(0.75f) : theme::kZinc800),
+                        12.0f);
+        g.setColour(theme::kZinc800.withAlpha(0.8f));
+        g.drawHorizontalLine(encY + 170, card.getX() + 6.0f, card.getRight() - 6.0f);
+    }
+
+    // Speed Dial column card
+    const juce::Rectangle<float> sdCard(static_cast<float>(20 + trackAreaW + 18), static_cast<float>(encY),
+                                        static_cast<float>(sdW), 212.0f);
+    theme::drawCard(g, sdCard, shift ? theme::kCyan950.withAlpha(0.4f) : theme::kZinc950,
+                    shift ? theme::kCyan400 : theme::kZinc800, 12.0f);
+    g.setColour(theme::kZinc200);
+    g.setFont(theme::uiFont(11.5f, true));
+    g.drawText(shift ? ("SHIFT · " + juce::String(activeTrack.lengthInt()) + " Steps")
+                     : ("Speed Dial · " + juce::String(attrIdx + 1) + " / 8"),
+               sdCard.toNearestInt().removeFromTop(20), juce::Justification::centred, false);
+
+    // Length / Page / Follow bar frame
+    const int pageBarY = encY + 224;
+    theme::drawCard(g, { 20.0f, static_cast<float>(pageBarY), static_cast<float>(w - 40), 44.0f },
+                    theme::kZinc950, theme::kZinc800, 10.0f);
+    g.setColour(theme::kZinc400);
+    g.setFont(theme::uiFont(11.5f));
+    g.drawText("K" + juce::String(sel + 1) + " Length", 32, pageBarY + 10, 62, 24, juce::Justification::centredLeft, false);
+    g.drawText("Page", w - 506, pageBarY + 10, 34, 24, juce::Justification::centredRight, false);
+
+    // Active-page playhead underline
+    if (playing && activeTrackStep >= 0)
+    {
+        const int pp = activeTrackStep / 16;
+        if (pp >= 0 && pp < 4)
+        {
+            const auto pb = pageBtns_[static_cast<size_t>(pp)].getBounds().toFloat();
+            g.setColour(theme::kAmber300);
+            g.fillRoundedRectangle(pb.getX() + 6.0f, pb.getBottom() - 3.5f, pb.getWidth() - 12.0f, 2.5f, 1.2f);
+        }
+    }
+
+    // Mirror Strip Header
+    const int mirrorHeaderY = pageBarY + 56;
+    g.setFont(theme::uiFont(11.5f));
+    g.setColour(shift ? theme::kCyan300 : theme::kZinc400);
+    if (shift)
+        g.drawText("SHIFT Overlay — B1-B4: Jump Page · B8: Follow Playhead · B14/B15/B16: Length 16 / 32 / 64",
+                   20, mirrorHeaderY + 3, w - 250, 18, juce::Justification::centredLeft, true);
+    else
+        g.drawText("Showing steps " + juce::String(pageOff + 1) + "-" + juce::String(pageOff + 16) +
+                   " of " + juce::String(activeTrack.lengthInt()) + " for K" + juce::String(sel + 1) +
+                   " " + (activeTrack.customSampleName.isNotEmpty() ? activeTrack.customSampleName : activeTrack.name),
+                   20, mirrorHeaderY + 3, w - 250, 18, juce::Justification::centredLeft, true);
+
+    int activeCount = 0;
+    for (int i = 0; i < activeTrack.lengthInt(); ++i)
+        if (activeTrack.steps[static_cast<size_t>(i)]) ++activeCount;
+    g.setFont(theme::monoFont(11.5f));
+    g.setColour(theme::kZinc500);
+    g.drawText(juce::String(activeCount) + " active steps", w - 114, mirrorHeaderY + 3, 94, 18,
+               juce::Justification::centredRight, false);
+
+    // 16-LED Hardware Mirror Strip (CC 112-127)
+    theme::drawCard(g, mirrorRect_.toFloat(), theme::kZinc950, theme::kZinc800, 10.0f);
+    g.setColour(theme::kZinc400);
+    g.setFont(theme::monoFont(10.5f));
+    g.drawText(shift ? "Hardware LEDs (SHIFT)" : ("Hardware LEDs · Ch " + juce::String(chase.midiOutChannel)),
+               mirrorRect_.getX() + 12, mirrorRect_.getY(), 158, mirrorRect_.getHeight(),
+               juce::Justification::centredLeft, false);
+
+    const float stripX = static_cast<float>(mirrorRect_.getX() + 180);
+    const float stripW = static_cast<float>(mirrorRect_.getWidth() - 310);
+    const float dotStep = stripW / 16.0f;
+    const float dotCy = static_cast<float>(mirrorRect_.getCentreY());
+    for (int i = 0; i < 16; ++i)
+    {
+        const juce::Point<float> c(stripX + dotStep * (static_cast<float>(i) + 0.5f), dotCy);
+        if (shift)
+        {
+            const int lenBtn = activeTrack.stepLength == StepLength::Steps16 ? 13
+                             : (activeTrack.stepLength == StepLength::Steps32 ? 14 : 15);
+            const bool lit = (i == activePage) || (i == 7 && seq.isFollowPlayhead()) || (i == lenBtn);
+            const juce::Colour col = (i < 4) ? theme::kCyan300 : (i == 7 ? theme::kEmerald300 : theme::kAmber300);
+            if (lit) theme::drawGlowCircle(g, c, 4.5f, col, 0.45f);
+            g.setColour(lit ? col : theme::kZinc800);
+            g.fillEllipse(c.x - 4.5f, c.y - 4.5f, 9.0f, 9.0f);
+        }
+        else
+        {
+            const bool isOn = activeTrack.steps[static_cast<size_t>(pageOff + i)];
+            const bool isCur = (visibleLocalPlayhead == i);
+            const bool isTrail = (!isCur && prevLocalPlayhead == i && !isOn && chase.mode == LedChaseMode::GlowTrail);
+            const bool skip = (chase.mode == LedChaseMode::OffOnly && isOn);
+            const bool activeChase = isCur && chase.mode != LedChaseMode::Off && !skip;
+            const bool hwLit = activeChase ? (chase.mode == LedChaseMode::Invert ? !isOn : true) : (isOn || isTrail);
+
+            juce::Colour col = theme::kZinc800;
+            if (activeChase && hwLit)
+            {
+                col = isOn ? juce::Colours::white : theme::kZinc100;
+                // Ripple ring
+                const float rr = 4.5f + (1.0f - pulsePhase_) * 7.0f;
+                g.setColour((isOn ? theme::kAmber300 : theme::kZinc200).withAlpha(0.75f * pulsePhase_));
+                g.drawEllipse(c.x - rr, c.y - rr, rr * 2.0f, rr * 2.0f, 1.5f);
+                theme::drawGlowCircle(g, c, 4.5f, isOn ? theme::kAmber300 : theme::kZinc200, 0.65f);
+            }
+            else if (isTrail)
+            {
+                col = theme::kAmber300.withAlpha(0.65f);
+                theme::drawGlowCircle(g, c, 4.5f, theme::kAmber400, 0.3f);
+            }
+            else if (isOn && hwLit)
+            {
+                col = theme::kAmber400;
+                theme::drawGlowCircle(g, c, 4.5f, theme::kAmber400, 0.42f);
+            }
+            g.setColour(col);
+            g.fillEllipse(c.x - 4.5f, c.y - 4.5f, 9.0f, 9.0f);
+        }
+    }
+    g.setColour(theme::kZinc500);
+    g.drawText((chase.beatRingPulse && playing) ? "CC 80 Beat Pulse" : ("LED ON " + juce::String(chase.ledOnValue)),
+               mirrorRect_.getRight() - 122, mirrorRect_.getY(), 110, mirrorRect_.getHeight(),
+               juce::Justification::centredRight, false);
+
+    // 16 Physical Step Pads
+    const int maxPages = activeTrack.lengthInt() / 16;
+    for (int i = 0; i < 16; ++i)
+    {
+        const auto rf = padRects_[static_cast<size_t>(i)].toFloat();
+        if (shift)
+        {
+            juce::String lbl = "B" + juce::String(i + 1);
+            juce::String sub = "—";
+            juce::Colour bg = theme::kZinc950, border = theme::kZinc800.withAlpha(0.6f), fg = theme::kZinc700, led = theme::kZinc800;
+
+            if (i < 4)
+            {
+                lbl = "P" + juce::String(i + 1);
+                sub = juce::String(i * 16 + 1) + "-" + juce::String(i * 16 + 16);
+                if (i >= maxPages) { border = theme::kZinc800.withAlpha(0.35f); }
+                else if (i == activePage) { bg = theme::kCyan400.withAlpha(0.24f); border = theme::kCyan300; fg = theme::kCyan200; led = theme::kCyan300; }
+                else { bg = theme::kZinc900; border = theme::kCyan400.withAlpha(0.45f); fg = theme::kCyan300; led = theme::kCyan400.withAlpha(0.4f); }
+            }
+            else if (i == 7)
+            {
+                lbl = "FLW";
+                sub = seq.isFollowPlayhead() ? "ON" : "OFF";
+                bg = seq.isFollowPlayhead() ? theme::kEmerald400.withAlpha(0.2f) : theme::kZinc900;
+                border = seq.isFollowPlayhead() ? theme::kEmerald400 : theme::kZinc700;
+                fg = seq.isFollowPlayhead() ? theme::kEmerald200 : theme::kZinc300;
+                led = seq.isFollowPlayhead() ? theme::kEmerald400 : theme::kZinc700;
+            }
+            else if (i >= 13)
+            {
+                const int lv = (i == 13) ? 16 : (i == 14 ? 32 : 64);
+                const bool actL = (activeTrack.lengthInt() == lv);
+                lbl = juce::String(lv);
+                sub = "STEPS";
+                bg = actL ? theme::kAmber400.withAlpha(0.25f) : theme::kZinc900;
+                border = actL ? theme::kAmber300 : theme::kAmber500.withAlpha(0.45f);
+                fg = actL ? theme::kAmber100 : theme::kAmber300;
+                led = actL ? theme::kAmber300 : theme::kAmber800;
+            }
+            theme::drawCard(g, rf, bg, border, 11.0f);
+            g.setColour(led);
+            g.fillRoundedRectangle(rf.getCentreX() - 13.0f, rf.getY() + 9.0f, 26.0f, 5.5f, 2.75f);
+            g.setColour(fg);
+            g.setFont(theme::monoFont(14.0f, true));
+            g.drawText(lbl, rf.toNearestInt(), juce::Justification::centred, false);
+            g.setFont(theme::monoFont(9.0f));
+            g.drawText(sub, static_cast<int>(rf.getX()), static_cast<int>(rf.getBottom() - 20),
+                       static_cast<int>(rf.getWidth()), 14, juce::Justification::centred, false);
+            continue;
+        }
+
+        const int globalIdx = pageOff + i;
+        const bool isOn = activeTrack.steps[static_cast<size_t>(globalIdx)];
+        const int vel = activeTrack.velocities[static_cast<size_t>(globalIdx)];
+        const bool isCur = (visibleLocalPlayhead == i);
+        const bool isTrail = (!isCur && prevLocalPlayhead == i && chase.mode == LedChaseMode::GlowTrail);
+        const bool skip = (chase.mode == LedChaseMode::OffOnly && isOn);
+        const bool showChase = isCur && chase.mode != LedChaseMode::Off && !skip;
+
+        juce::Colour bg = theme::kZinc950, border = theme::kZinc800, fg = theme::kZinc500, led = theme::kZinc800;
+        if (isOn && showChase)
+        {
+            if (chase.mode == LedChaseMode::Invert)
+            {
+                bg = theme::kZinc900; border = juce::Colours::white; fg = theme::kZinc100; led = theme::kZinc500;
+            }
+            else
+            {
+                bg = theme::kAmber300; border = juce::Colours::white; fg = theme::kZinc950; led = juce::Colours::white;
+                theme::drawGlowRect(g, rf, theme::kAmber300, 11.0f, 6.0f, 0.55f);
+            }
+        }
+        else if (isOn)
+        {
+            bg = isTrail ? theme::kAmber400.withAlpha(0.3f) : theme::kAmber500.withAlpha(0.2f);
+            border = isTrail ? theme::kAmber300 : theme::kAmber400;
+            fg = isTrail ? theme::kAmber100 : theme::kAmber100;
+            led = isTrail ? theme::kAmber200 : theme::kAmber400;
+            theme::drawGlowRect(g, rf, theme::kAmber500, 11.0f, 4.0f, isTrail ? 0.35f : 0.2f);
+        }
+        else if (showChase)
+        {
+            bg = theme::kZinc700; border = theme::kZinc100; fg = juce::Colours::white; led = juce::Colours::white;
+            theme::drawGlowRect(g, rf, theme::kZinc200, 11.0f, 5.0f, 0.42f);
+        }
+        else if (isTrail)
+        {
+            bg = theme::kAmber500.withAlpha(0.11f); border = theme::kAmber400.withAlpha(0.5f); fg = theme::kAmber200; led = theme::kAmber300.withAlpha(0.75f);
+        }
+
+        // Expanding BPM-synced halo on active step hit
+        const float scaleBump = showChase ? (1.0f + 0.035f * pulsePhase_) : 1.0f;
+        const auto drawnRf = showChase ? rf.withSizeKeepingCentre(rf.getWidth() * scaleBump, rf.getHeight() * scaleBump) : rf;
+        if (showChase && pulsePhase_ > 0.05f)
+        {
+            const float exp = (1.0f - pulsePhase_) * 7.0f;
+            g.setColour((isOn ? theme::kAmber200 : theme::kZinc200).withAlpha(0.85f * pulsePhase_));
+            g.drawRoundedRectangle(rf.expanded(exp), 12.0f, 2.0f);
+        }
+
+        theme::drawCard(g, drawnRf, bg, border, 11.0f, showChase ? 1.5f : 1.0f);
+
+        // Optical diffuser LED bar
+        const float lw = showChase ? (28.0f + 4.0f * pulsePhase_) : 28.0f;
+        const juce::Rectangle<float> ledBar(drawnRf.getCentreX() - lw * 0.5f, drawnRf.getY() + 8.5f, lw, 5.5f);
+        if (isOn || showChase)
+            theme::drawGlowRect(g, ledBar, led, 3.0f, 3.0f, 0.45f);
+        g.setColour(led);
+        g.fillRoundedRectangle(ledBar, 2.75f);
+
+        // Step number + velocity
+        g.setColour(fg);
+        g.setFont(theme::monoFont(14.0f, true));
+        g.drawText(juce::String(globalIdx + 1), static_cast<int>(drawnRf.getX()), static_cast<int>(drawnRf.getY() + 24),
+                   static_cast<int>(drawnRf.getWidth()), 18, juce::Justification::centred, false);
+        if (isOn)
+        {
+            g.setFont(theme::monoFont(10.0f));
+            g.setColour(fg.withAlpha(0.85f));
+            g.drawText(juce::String(vel), static_cast<int>(drawnRf.getX()), static_cast<int>(drawnRf.getY() + 42),
+                       static_cast<int>(drawnRf.getWidth()), 14, juce::Justification::centred, false);
+        }
+
+        // Velocity bar inside pad
+        const juce::Rectangle<float> barTrack(drawnRf.getX() + 7.0f, drawnRf.getBottom() - 23.0f, drawnRf.getWidth() - 14.0f, 4.0f);
+        g.setColour(juce::Colours::black.withAlpha(0.45f));
+        g.fillRoundedRectangle(barTrack, 2.0f);
+        g.setColour((isOn && showChase) ? theme::kZinc950.withAlpha(0.7f) : (isOn ? theme::kAmber400 : (showChase ? theme::kZinc100 : theme::kZinc700)));
+        g.fillRoundedRectangle(barTrack.withWidth(barTrack.getWidth() * (vel / 127.0f)), 2.0f);
+
+        // Bar / CC footer caption
+        g.setFont(theme::monoFont(8.8f));
+        g.setColour(fg.withAlpha((i % 4 == 0) ? 0.92f : 0.65f));
+        const juce::String cap = (i % 4 == 0)
+            ? ("Bar " + juce::String(activePage + 1) + "." + juce::String(i / 4 + 1))
+            : ("CC " + juce::String(protocol::kButtonInBase + i));
+        g.drawText(cap, static_cast<int>(drawnRf.getX()), static_cast<int>(drawnRf.getBottom() - 15),
+                   static_cast<int>(drawnRf.getWidth()), 12, juce::Justification::centred, false);
+    }
+
+    // Per-Step Velocity Lane
+    if (showVelocityLane_ && !shift && !velRects_[0].isEmpty())
+    {
+        const int vy = velRects_[0].getY() - 26;
+        theme::drawCard(g, { 20.0f, static_cast<float>(vy), static_cast<float>(w - 40), 102.0f },
+                        theme::kZinc950, theme::kZinc800, 10.0f);
+        g.setColour(theme::kZinc400);
+        g.setFont(theme::uiFont(11.0f));
+        g.drawText("Per-Step Velocity · Steps " + juce::String(pageOff + 1) + "-" + juce::String(pageOff + 16) + " (drag bars 12-127)",
+                   32, vy + 5, 340, 16, juce::Justification::centredLeft, false);
+
+        for (int i = 0; i < 16; ++i)
+        {
+            const auto vr = velRects_[static_cast<size_t>(i)].toFloat();
+            const int globalIdx = pageOff + i;
+            const bool isOn = activeTrack.steps[static_cast<size_t>(globalIdx)];
+            const bool isCur = (visibleLocalPlayhead == i);
+            const int vel = activeTrack.velocities[static_cast<size_t>(globalIdx)];
+            const float pct = juce::jlimit(0.09f, 1.0f, vel / 127.0f);
+
+            theme::drawCard(g, vr, theme::kZinc900,
+                            isCur ? (isOn ? theme::kAmber200 : theme::kZinc400) : theme::kZinc800, 5.0f);
+            const float fillH = vr.getHeight() * pct;
+            g.setColour((isCur && isOn) ? theme::kAmber200 : (isOn ? theme::kAmber500 : (isCur ? theme::kZinc500 : theme::kZinc700.withAlpha(0.75f))));
+            g.fillRoundedRectangle(vr.getX() + 1.0f, vr.getBottom() - fillH, vr.getWidth() - 2.0f, fillH, 4.0f);
+
+            g.setFont(theme::monoFont(8.8f, isCur));
+            g.setColour(isCur ? juce::Colours::white : theme::kZinc300);
+            g.drawText(juce::String(vel), static_cast<int>(vr.getX()), static_cast<int>(vr.getY() + 2),
+                       static_cast<int>(vr.getWidth()), 12, juce::Justification::centred, false);
+
+            g.setColour(isCur ? theme::kAmber300 : theme::kZinc500);
+            g.drawText(juce::String(globalIdx + 1), static_cast<int>(vr.getX()), static_cast<int>(vr.getBottom() + 2),
+                       static_cast<int>(vr.getWidth()), 12, juce::Justification::centred, false);
+        }
+    }
+
+    // Running Light / MIDI Out controls labels
+    const int chaseY = chaseModeCombo_.getY();
+    g.setColour(theme::kZinc800);
+    g.drawHorizontalLine(chaseY - 12, 20.0f, static_cast<float>(w - 20));
+    g.setColour(theme::kZinc300);
+    g.setFont(theme::uiFont(11.5f));
+    g.drawText("Running Light", 20, chaseY, 84, 28, juce::Justification::centredLeft, false);
+    g.drawText("MIDI Out Ch", 296, chaseY, 76, 28, juce::Justification::centredLeft, false);
+    g.drawText("LED ON Val", 498, chaseY, 66, 28, juce::Justification::centredLeft, false);
+    g.drawText("Blink Gate", 640, chaseY, 62, 28, juce::Justification::centredLeft, false);
+    g.drawText("USB Pace", 814, chaseY, 56, 28, juce::Justification::centredLeft, false);
+
+    g.setFont(theme::monoFont(11.0f, true));
+    g.setColour(theme::kZinc100);
+    g.drawText(juce::String(chase.gatePercent) + "%", 784, chaseY, 32, 28, juce::Justification::centredLeft, false);
+    g.drawText(juce::String(chase.paceMs) + "ms", 938, chaseY, 34, 28, juce::Justification::centredLeft, false);
+
+    // Crossfader row labels
+    const int xfY = xfaderSlider_.getY() - 1;
+    g.setColour(theme::kZinc800);
+    g.drawHorizontalLine(xfY - 12, 20.0f, static_cast<float>(w - 20));
+    g.setColour(theme::kZinc300);
+    g.setFont(theme::uiFont(11.5f, true));
+    g.drawText("Crossfader", 20, xfY, 70, 26, juce::Justification::centredLeft, false);
+    g.setFont(theme::monoFont(11.0f));
+    g.setColour(theme::kZinc400);
+    g.drawText("seq [72, 73] · " + juce::String(seq.getXfaderValue()) + " / 255",
+               w - 152, xfY, 134, 26, juce::Justification::centredRight, false);
+
+    // 4. Full 8-Lane Overview Matrix Card
+    int maxLoop = 16;
+    for (const auto& t : tracks) maxLoop = std::max(maxLoop, t.lengthInt());
+    const int matCardY = matrixRect_.getY() - 46;
+    const int matCardH = matrixRect_.getHeight() + 56;
+    theme::drawCard(g, { 0.0f, static_cast<float>(matCardY), static_cast<float>(w), static_cast<float>(matCardH) },
+                    theme::kZinc900, theme::kZinc800, 12.0f);
+    g.setColour(theme::kZinc800);
+    g.drawHorizontalLine(matCardY + 42, 0.0f, static_cast<float>(w));
+    g.setColour(theme::kZinc100);
+    g.setFont(theme::uiFont(13.5f, true));
+    g.drawText("All 8 Sample Lanes", 16, matCardY + 10, 160, 24, juce::Justification::centredLeft, false);
+    g.setColour(theme::kZinc500);
+    g.setFont(theme::monoFont(11.0f));
+    g.drawText("Max loop: " + juce::String(maxLoop) + " steps", 168, matCardY + 10, 150, 24,
+               juce::Justification::centredLeft, false);
+
+    const int colCount = matrixFullView_ ? maxLoop : 16;
+    const int startIdx = matrixFullView_ ? 0 : pageOff;
+    const int labelColW = 180;
+    const int gridX = matrixRect_.getX() + labelColW + 6;
+    const float cellW = static_cast<float>(matrixRect_.getWidth() - labelColW - 12) / static_cast<float>(colCount);
+    const int rowH = 28;
+
+    for (int ti = 0; ti < 8; ++ti)
+    {
+        const auto& t = tracks[static_cast<size_t>(ti)];
+        const bool isSel = (ti == sel);
+        const int ry = matrixRect_.getY() + ti * rowH + 4;
+        if (isSel)
+        {
+            g.setColour(theme::kZinc800.withAlpha(0.75f));
+            g.fillRoundedRectangle(static_cast<float>(matrixRect_.getX() + 2), static_cast<float>(ry),
+                                   static_cast<float>(matrixRect_.getWidth() - 4), static_cast<float>(rowH - 2), 6.0f);
+        }
+
+        const juce::String tLbl = "K" + juce::String(ti + 1) + " · " +
+                                  (t.customSampleName.isNotEmpty() ? t.customSampleName.upToLastOccurrenceOf(".", false, false) : t.name);
+        g.setFont(theme::uiFont(11.5f, isSel));
+        g.setColour(isSel ? theme::kAmber200 : (t.muted ? theme::kZinc500 : theme::kZinc300));
+        g.drawText(tLbl, matrixRect_.getX() + 10, ry, labelColW - 44, rowH - 2, juce::Justification::centredLeft, true);
+        g.setFont(theme::monoFont(9.5f));
+        g.setColour(theme::kZinc500);
+        g.drawText(juce::String(t.lengthInt()) + "st", matrixRect_.getX() + labelColW - 36, ry, 34, rowH - 2,
+                   juce::Justification::centredRight, false);
+
+        const int tLocal = (playing && currentStep >= 0) ? (currentStep % t.lengthInt()) : -1;
+        for (int c = 0; c < colCount; ++c)
+        {
+            const int gIdx = startIdx + c;
+            const bool inB = (gIdx < t.lengthInt());
+            const bool isOn = inB && t.steps[static_cast<size_t>(gIdx)];
+            const bool isCur = inB && (tLocal == gIdx);
+            const float sep = (c > 0 && (c % 4 == 0)) ? 1.5f : 0.0f;
+            const juce::Rectangle<float> cell(static_cast<float>(gridX) + static_cast<float>(c) * cellW + sep,
+                                              static_cast<float>(ry + 2),
+                                              std::max(2.0f, cellW - 2.5f - sep),
+                                              static_cast<float>(rowH - 6));
+
+            if (!inB)
+            {
+                g.setColour(theme::kZinc950.withAlpha(0.45f));
+                g.fillRoundedRectangle(cell, 3.0f);
+            }
+            else if (isOn && isCur)
+            {
+                theme::drawGlowRect(g, cell, theme::kAmber200, 3.0f, 4.0f, 0.55f);
+                g.setColour(theme::kAmber200);
+                g.fillRoundedRectangle(cell, 3.0f);
+                g.setColour(juce::Colours::white);
+                g.drawRoundedRectangle(cell, 3.0f, 1.0f);
+            }
+            else if (isOn)
+            {
+                g.setColour(t.muted ? theme::kZinc700 : theme::kZinc900);
+                g.fillRoundedRectangle(cell, 3.0f);
+                const float vp = juce::jlimit(0.25f, 1.0f, t.velocities[static_cast<size_t>(gIdx)] / 127.0f);
+                g.setColour(t.muted ? theme::kZinc500 : theme::kAmber500.withAlpha(0.85f));
+                g.fillRoundedRectangle(cell.getX(), cell.getBottom() - cell.getHeight() * vp,
+                                       cell.getWidth(), cell.getHeight() * vp, 2.5f);
+                if (!t.muted)
+                {
+                    g.setColour(theme::kAmber500.withAlpha(0.55f));
+                    g.drawRoundedRectangle(cell, 3.0f, 1.0f);
+                }
+            }
+            else if (isCur)
+            {
+                g.setColour(theme::kZinc500);
+                g.fillRoundedRectangle(cell, 3.0f);
+                g.setColour(theme::kZinc200);
+                g.drawRoundedRectangle(cell, 3.0f, 1.0f);
+            }
+            else
+            {
+                g.setColour((gIdx % 4 == 0) ? theme::kZinc800 : theme::kZinc950);
+                g.fillRoundedRectangle(cell, 3.0f);
+                if (gIdx % 4 != 0)
+                {
+                    g.setColour(theme::kZinc800.withAlpha(0.75f));
+                    g.drawRoundedRectangle(cell, 3.0f, 0.8f);
+                }
+            }
+        }
+    }
+
+    // 5. Hardware MIDI Map Footer Reference
+    g.setFont(theme::monoFont(10.5f));
+    g.setColour(theme::kZinc500);
+    g.drawText("Out Ch " + juce::String(chase.midiOutChannel) + " (" + outHex +
+               ")   K1-K8: CC 64-71   Steps B1-B16: CC 112-127   Speed Dial: CC 74 / LED 80   Tap CC 81: Play/Stop · Hold CC 81: SHIFT   SHIFT+B1-B4: Pages · B8: Follow · B14-B16: 16/32/64",
+               4, matrixRect_.getBottom() + 18, w - 8, 18, juce::Justification::centredLeft, true);
+}
+
+void StepSequencerComponent::handleStepClick(int localIdx)
+{
+    auto& seq = proc_.getSequencer();
+    const int sel = seq.getSelectedSample();
+    if (seq.isShiftActive())
+    {
+        if (localIdx < 4) proc_.handleSelectPage(localIdx);
+        else if (localIdx == 7) proc_.handleToggleFollowPlayhead();
+        else if (localIdx == 13) proc_.handleSetTrackLength(sel, StepLength::Steps16);
+        else if (localIdx == 14) proc_.handleSetTrackLength(sel, StepLength::Steps32);
+        else if (localIdx == 15) proc_.handleSetTrackLength(sel, StepLength::Steps64);
+    }
+    else
+    {
+        proc_.handleStepToggle(sel, seq.getActivePage() * 16 + localIdx);
+    }
+    refresh();
+}
+
+void StepSequencerComponent::updateVelocityAtPoint(juce::Point<int> pt)
+{
+    if (draggingVelStep_ < 0 || draggingVelStep_ >= 16) return;
+    const auto r = velRects_[static_cast<size_t>(draggingVelStep_)];
+    const float ratio = 1.0f - static_cast<float>(pt.y - r.getY()) / static_cast<float>(std::max(1, r.getHeight()));
+    const int vel = juce::jlimit(protocol::kMinVelocity, protocol::kMaxVelocity,
+                                 static_cast<int>(std::round(ratio * 127.0f)));
+    auto& seq = proc_.getSequencer();
+    seq.setStepVelocity(seq.getSelectedSample(), seq.getActivePage() * 16 + draggingVelStep_, vel);
+    repaint();
+}
+
+void StepSequencerComponent::handleMatrixClick(juce::Point<int> pt)
+{
+    const auto tracks = proc_.getSequencer().getTracksSnapshot();
+    const int ti = (pt.y - (matrixRect_.getY() + 4)) / 28;
+    if (ti < 0 || ti >= 8) return;
+
+    const int labelColW = 180;
+    const int gridX = matrixRect_.getX() + labelColW + 6;
+    if (pt.x < gridX)
+    {
+        proc_.handleSelectSample(ti, true);
+        refresh();
+        return;
+    }
+
+    int maxLoop = 16;
+    for (const auto& t : tracks) maxLoop = std::max(maxLoop, t.lengthInt());
+    const int colCount = matrixFullView_ ? maxLoop : 16;
+    const int startIdx = matrixFullView_ ? 0 : proc_.getSequencer().getActivePage() * 16;
+    const float cellW = static_cast<float>(matrixRect_.getWidth() - labelColW - 12) / static_cast<float>(colCount);
+    const int c = static_cast<int>((pt.x - gridX) / cellW);
+    if (c >= 0 && c < colCount)
+    {
+        const int gIdx = startIdx + c;
+        if (gIdx < tracks[static_cast<size_t>(ti)].lengthInt())
+        {
+            proc_.handleStepToggle(ti, gIdx);
+            refresh();
+        }
+    }
+}
+
+void StepSequencerComponent::mouseDown(const juce::MouseEvent& e)
+{
+    const auto pt = e.getPosition();
+
+    for (int i = 0; i < 16; ++i)
+    {
+        if (padRects_[static_cast<size_t>(i)].contains(pt))
+        {
+            handleStepClick(i);
+            return;
+        }
+    }
+
+    if (showVelocityLane_ && !proc_.getSequencer().isShiftActive())
+    {
+        for (int i = 0; i < 16; ++i)
+        {
+            if (velRects_[static_cast<size_t>(i)].contains(pt))
+            {
+                draggingVelStep_ = i;
+                updateVelocityAtPoint(pt);
+                return;
+            }
+        }
+    }
+
+    if (matrixRect_.contains(pt))
+    {
+        handleMatrixClick(pt);
+    }
+}
+
+void StepSequencerComponent::mouseDrag(const juce::MouseEvent& e)
+{
+    if (draggingVelStep_ >= 0)
+        updateVelocityAtPoint(e.getPosition());
+}
+
+void StepSequencerComponent::mouseUp(const juce::MouseEvent&)
+{
+    draggingVelStep_ = -1;
+}
+
+} // namespace nocturn

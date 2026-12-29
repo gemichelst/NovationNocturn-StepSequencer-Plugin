@@ -1,0 +1,184 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+/* Custom dark scrollbars for log & JSON inspector */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+/* Smooth GPU-composited step sequencer pulse & hardware LED optical glow */
+@keyframes stepPlayheadHit {
+  0% {
+    transform: scale(1.045);
+  }
+  55% {
+    transform: scale(1.015);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes stepHaloExpand {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.985);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.09);
+  }
+}
+
+@keyframes ledCorePulse {
+  0% {
+    opacity: 1;
+    transform: scaleX(1.16) scaleY(1.22);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes laneHitPulse {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.99);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes beatBadgePulse {
+  0% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 0.88;
+    transform: scale(1);
+  }
+}
+
+@keyframes ledMirrorRipple {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@layer utilities {
+  .seq-step-hit {
+    animation: stepPlayheadHit var(--step-pulse-ms, 180ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform;
+  }
+
+  .seq-step-halo {
+    animation: stepHaloExpand var(--step-halo-ms, 260ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .seq-led-pulse {
+    animation: ledCorePulse var(--step-pulse-ms, 180ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .seq-lane-flash {
+    animation: laneHitPulse var(--step-halo-ms, 240ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .seq-beat-pulse {
+    animation: beatBadgePulse var(--step-pulse-ms, 180ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .seq-mirror-ripple {
+    animation: ledMirrorRipple var(--step-halo-ms, 280ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  /* Static optical LED diffuser glows (no per-frame box-shadow repaint) */
+  .led-glow-amber {
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.72), 0 0 18px rgba(245, 158, 11, 0.35);
+  }
+
+  .led-glow-amber-strong {
+    box-shadow: 0 0 10px rgba(255, 251, 235, 0.9), 0 0 22px rgba(251, 191, 36, 0.78), 0 0 34px rgba(245, 158, 11, 0.38);
+  }
+
+  .led-glow-white {
+    box-shadow: 0 0 9px rgba(255, 255, 255, 0.92), 0 0 20px rgba(228, 228, 231, 0.55);
+  }
+
+  .led-glow-cyan {
+    box-shadow: 0 0 8px rgba(34, 211, 238, 0.75), 0 0 18px rgba(6, 182, 212, 0.35);
+  }
+
+  .led-glow-emerald {
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.75), 0 0 16px rgba(16, 185, 129, 0.35);
+  }
+
+  .pad-glow-active-on {
+    box-shadow: 0 0 0 1px rgba(255, 251, 235, 0.85), 0 0 20px rgba(251, 191, 36, 0.45), inset 0 0 18px rgba(255, 251, 235, 0.28);
+  }
+
+  .pad-glow-active-off {
+    box-shadow: 0 0 0 1px rgba(244, 244, 245, 0.65), 0 0 16px rgba(212, 212, 216, 0.32), inset 0 0 14px rgba(255, 255, 255, 0.14);
+  }
+
+  .pad-glow-armed {
+    box-shadow: inset 0 1px 0 rgba(253, 230, 138, 0.2), 0 0 12px rgba(245, 158, 11, 0.16);
+  }
+
+  .pad-glow-trail {
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.28), inset 0 0 10px rgba(251, 191, 36, 0.14);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seq-step-hit,
+  .seq-step-halo,
+  .seq-led-pulse,
+  .seq-lane-flash,
+  .seq-beat-pulse,
+  .seq-mirror-ripple {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+

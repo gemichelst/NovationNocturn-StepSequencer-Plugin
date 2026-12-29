@@ -1,0 +1,5 @@
+{
+  "name": "Novation Nocturn Autocrap",
+  "description": "Interactive web controller, MIDI/OSC mapping debugger, and macOS LaunchDaemon config generator for Novation Nocturn (autocrap).",
+  "requestFramePermissions": []
+}
