@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-APP_VERSION="1.9.0.0"
+APP_VERSION="1.9.0.1"
 BUILD_DIR="build-macos"
 BUILD_TYPE="${BUILD_TYPE:-Release}"
 DEPLOY_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"

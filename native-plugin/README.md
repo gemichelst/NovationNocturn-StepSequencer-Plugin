@@ -1,6 +1,6 @@
 # NOCTURN.sequencer — Native VST3 / AU / Standalone Plugin
 
-**Version:** `v1.9.0.0`  
+**Version:** `v1.9.0.1`  
 **Framework:** C++20 · JUCE 8.0.4 · CMake 3.22+  
 **Formats:** `VST3` (macOS, Windows, Linux) · `Audio Unit (AU)` (macOS) · `Standalone`
 
@@ -21,7 +21,7 @@ A complete 1:1 native plugin port of **NOCTURN.sequencer**, turning the **Novati
 | **DSP Drum Engine** | `Source/DSP/DrumEngine.{h,cpp}` | 8 TR synth voices (`kick`, `snare`, `closedHat`, `openHat`, `clap`, `lowTom`, `rim`, `fmPerc`), custom `WAV`/`AIFF`/`MP3`/`OGG`/`FLAC` playback, per-track **Sample Pitch (`-12..0..+12 st`, default `0 st`)**, low-pass filter (`80Hz–18kHz`), ADSR, stereo convolution reverb (`1.7s`), dotted-8th delay (`3200Hz` LP), bus compressor (`-10dB`, `4:1`). |
 | **Step Sequencer** | `Source/Sequencer/SequencerTypes.h`, `PatternPresets.h`, `SequencerEngine.{h,cpp}` | Polymetric `16/32/64`-step lanes, smart bar tiling, `Copy → Next`, swing, Speed Dial `SHIFT` mode (`CC 81`), Follow Playhead, 5 starter presets, Saved Patterns (with **Project / Track Title**), JSON export/import, and DAW state save/restore. |
 | **Plugin Processor** | `Source/PluginProcessor.{h,cpp}` | `APVTS` automation, **always-on** DAW host sync (live/fractional BPM, PPQ-locked playhead, start/stop, loop/seek re-sync), remapped DAW profile CC routing, lock-free FIFOs, overlap-safe LED restore timers, and `CC 80` beat ring pulse. |
-| **1:1 Native UI** | `Source/PluginEditor.{h,cpp}`, `Source/UI/*` | Top bar **`NOCTURN.sequencer v1.9.0.0`**, clickable **About** overlay (`AboutModalComponent`), 5 tabs (`Sequencer`, `Controller`, `Config`, `Daemon`, `Help`), locked LaunchDaemon defaults + LaunchDaemon & macOS Installer ZIP exports + download target links, 11-LED encoders (Pitch resets to `0 st`), 16-LED hardware mirror strip, BPM-synced pulse pads, velocity lane, 8-lane matrix, Signal Monitor, DAW profile switcher, interactive Help outline, dark hover tooltips, and accurate `(Standalone)` / `(VST3 / AU)` footer. |
+| **1:1 Native UI** | `Source/PluginEditor.{h,cpp}`, `Source/UI/*` | Top bar **`NOCTURN.sequencer v1.9.0.1`**, clickable **About** overlay (`AboutModalComponent`), 5 tabs (`Sequencer`, `Controller`, `Config`, `Daemon`, `Help`), locked LaunchDaemon defaults + LaunchDaemon & macOS Installer ZIP exports + download target links, 11-LED encoders (Pitch resets to `0 st`), 16-LED hardware mirror strip, BPM-synced pulse pads, velocity lane, 8-lane matrix, Signal Monitor, DAW profile switcher, interactive Help outline, dark hover tooltips, and accurate `(Standalone)` / `(VST3 / AU)` footer. |
 
 ---
 
@@ -50,7 +50,7 @@ CLEAN_BUILD=1 ./build_macos.sh                 # Force full clean rebuild includ
 - `NOCTURNsequencer-STANDALONE_mac.zip` (`.app`)
 - `NOCTURNsequencer-VST3.zip` (`.vst3`)
 - `NOCTURNsequencer-AU.zip` (`.component`)
-- `NOVATION.sequencer.v1.9.0.0_installer.zip` (separated Apple Silicon + Intel installer)
+- `NOVATION.sequencer.v1.9.0.1_installer.zip` (separated Apple Silicon + Intel installer)
 
 **Installed outputs (auto-copied):**
 - **VST3:** `~/Library/Audio/Plug-Ins/VST3/NOCTURN.sequencer.vst3`

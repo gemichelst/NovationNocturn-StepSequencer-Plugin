@@ -2,7 +2,7 @@
 #include "Theme.h"
 
 #ifndef NOCTURN_APP_VERSION
-#define NOCTURN_APP_VERSION "1.9.0.0"
+#define NOCTURN_APP_VERSION "1.9.0.1"
 #endif
 
 namespace nocturn

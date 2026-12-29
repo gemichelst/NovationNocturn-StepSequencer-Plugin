@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [`1.9.0.1`] — 2026-12-29
+
+### Added
+- **Repository Screenshots Gallery (`./screenshots/`)**: Added 7 high-resolution UI screenshots (`NOCTURNsequencer_MainView1.png`, `NOCTURNsequencer_MainView2.png`, `NOCTURNsequencer_ControllerView.png`, `NOCTURNsequencer_ConfigView.png`, `NOCTURNsequencer_DaemonView.png`, `NOCTURNsequencer_HelpView.png`, `NOCTURNsequencer_About.png`) and displayed them as a clickable **3×3 thumbnail grid** in `README.md`.
+
+---
+
 ## [`1.9.0.0`] — 2026-12-29
 
 ### Added

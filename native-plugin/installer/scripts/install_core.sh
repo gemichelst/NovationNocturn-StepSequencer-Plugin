@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# NOCTURN.sequencer v1.9.0.0 — Shared macOS Installer Core
+# NOCTURN.sequencer v1.9.0.1 — Shared macOS Installer Core
 # Invoked by install_macos_apple_silicon.command (arm64) or install_macos_intel.command (x86_64)
 
 TARGET_ARCH="${1:-auto}"
@@ -16,7 +16,7 @@ STANDALONE_DEST="/Applications"
 DAEMON_LABEL="com.doerd.nocturnsequencer"
 
 echo "============================================================"
-echo "  NOCTURN.sequencer v1.9.0.0 — macOS Setup"
+echo "  NOCTURN.sequencer v1.9.0.1 — macOS Setup"
 if [[ "$TARGET_ARCH" == "arm64" ]]; then
   echo "  Target Architecture: Apple Silicon (arm64)"
 elif [[ "$TARGET_ARCH" == "x86_64" ]]; then
@@ -238,7 +238,7 @@ fi
 
 echo ""
 echo "============================================================"
-echo "  Installation Complete! (NOCTURN.sequencer v1.9.0.0)"
+echo "  Installation Complete! (NOCTURN.sequencer v1.9.0.1)"
 echo "============================================================"
 echo "  IMPORTANT: In your DAW (Ableton, Logic, Bitwig, Maschine,"
 echo "  Cubase, Reaper), DISABLE Novation Nocturn / autocrap in"

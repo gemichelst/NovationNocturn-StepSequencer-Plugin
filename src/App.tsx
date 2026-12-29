@@ -46,7 +46,7 @@ import { AboutModal } from './components/AboutModal';
 
 type TabKey = 'sequencer' | 'controller' | 'config' | 'daemon' | 'help';
 
-const APP_VERSION = '1.9.0.0';
+const APP_VERSION = '1.9.0.1';
 const SAVED_PATTERNS_KEY = 'nocturn_saved_patterns_v1';
 const CHASE_SETTINGS_KEY = 'nocturn_led_chase_v2';
 const MAX_LOGS = 48;

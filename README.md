@@ -1,6 +1,6 @@
 # NOCTURN.sequencer
 
-**Version:** `v1.9.0.0`  
+**Version:** `v1.9.0.1`  
 **Platforms:** Web App (`React + TypeScript + Vite`) · Native Plugin (`VST3` / `Audio Unit (AU)` / `Standalone` via C++20 & JUCE 8.0.4)
 
 **NOCTURN.sequencer** turns the classic **Novation Nocturn** USB MIDI controller (via the `autocrap` driver bridge) into a **16 / 32 / 64-step polymetric drum machine & sample sequencer**, complete with a virtual hardware controller, live MIDI/OSC signal monitor, JSON mapping editor, one-click **MASCHINE** & **BITWIG** DAW profiles, macOS LaunchDaemon generator, and interactive hardware help guide.
@@ -11,13 +11,23 @@
 
 ---
 
+## Screenshots
+
+| | | |
+| :---: | :---: | :---: |
+| <a href="./screenshots/NOCTURNsequencer_MainView1.png"><img src="./screenshots/NOCTURNsequencer_MainView1.png" width="280" alt="Sequencer Main View 1" /></a><br /><sub>**Sequencer — Encoders & Steps**</sub> | <a href="./screenshots/NOCTURNsequencer_MainView2.png"><img src="./screenshots/NOCTURNsequencer_MainView2.png" width="280" alt="Sequencer Main View 2" /></a><br /><sub>**Sequencer — 8-Lane Matrix & Signal Monitor**</sub> | <a href="./screenshots/NOCTURNsequencer_ControllerView.png"><img src="./screenshots/NOCTURNsequencer_ControllerView.png" width="280" alt="Virtual Controller View" /></a><br /><sub>**Virtual Controller**</sub> |
+| <a href="./screenshots/NOCTURNsequencer_ConfigView.png"><img src="./screenshots/NOCTURNsequencer_ConfigView.png" width="280" alt="Config & Mappings View" /></a><br /><sub>**Config & DAW Profiles**</sub> | <a href="./screenshots/NOCTURNsequencer_DaemonView.png"><img src="./screenshots/NOCTURNsequencer_DaemonView.png" width="280" alt="macOS LaunchDaemon Generator" /></a><br /><sub>**LaunchDaemon & Installer**</sub> | <a href="./screenshots/NOCTURNsequencer_HelpView.png"><img src="./screenshots/NOCTURNsequencer_HelpView.png" width="280" alt="Interactive Hardware Help" /></a><br /><sub>**Interactive Help Guide**</sub> |
+| <a href="./screenshots/NOCTURNsequencer_About.png"><img src="./screenshots/NOCTURNsequencer_About.png" width="280" alt="About NOCTURN.sequencer" /></a><br /><sub>**About Overlay**</sub> | | |
+
+---
+
 ## Versioning Policy
 
-NOCTURN.sequencer uses a 4-part version displayed directly in the top bar next to the title (`NOCTURN.sequencer v1.9.0.0`):
+NOCTURN.sequencer uses a 4-part version displayed directly in the top bar next to the title (`NOCTURN.sequencer v1.9.0.1`):
 
 ```
 MAJOR . MINOR . PATCH . BUILD
-  1   .   9   .   0   .   0
+  1   .   9   .   0   .   1
 ```
 
 | Segment | Meaning |
@@ -27,26 +37,27 @@ MAJOR . MINOR . PATCH . BUILD
 | **PATCH** | Bug fixes, DSP/timing fixes, macOS/Windows/Linux build fixes |
 | **BUILD** | Incremental hotfix, packaging, or documentation revision |
 
-> Note: `package.json` uses the 3-part npm-compatible semver (`1.9.0`), while the UI, CMake project (`VERSION 1.9.0.0`), `NOCTURN_APP_VERSION`, exported source `.zip` (`NOCTURNsequencer_v1.9.0.0.zip`), macOS installer (`NOVATION.sequencer.v1.9.0.0_installer.zip`), and changelog use the full 4-part version (`1.9.0.0`).
+> Note: `package.json` uses the 3-part npm-compatible semver (`1.9.0`), while the UI, CMake project (`VERSION 1.9.0.1`), `NOCTURN_APP_VERSION`, exported source `.zip` (`NOCTURNsequencer_v1.9.0.1.zip`), macOS installer (`NOVATION.sequencer.v1.9.0.1_installer.zip`), and changelog use the full 4-part version (`1.9.0.1`).
 
 ---
 
-## Highlights (`v1.9.0.0`)
+## Highlights (`v1.9.0.1`)
 
+- **Repository Screenshots Gallery**: Added 7 high-resolution UI screenshots under [`screenshots/`](./screenshots/) displayed as a clickable **3×3 thumbnail grid** directly in `README.md` (`MainView1`, `MainView2`, `ControllerView`, `ConfigView`, `DaemonView`, `HelpView`, `About`).
 - **Full 1:1 Web App, Standalone & Plugin Parity**: Brought the native VST3 / AU / Standalone plugins into complete feature and UI parity with the web app (keeping DAW host sync & `MASCHINE`/`BITWIG` profiles native-only):
   - **About Overlay (`AboutModalComponent`)**: Clicking **`NOCTURN.sequencer`** in the top bar opens the developer modal featuring **gemichelst aka doerd**, **doerd.de**, **buntepanther.com**, and `github.com/gemichelst/NovationNocturnSequencer` with clickable browser links and `Esc`/backdrop dismiss.
-  - **Native macOS Installer ZIP Export (`MacInstallerBuilder`)**: The **Daemon** tab in Standalone/VST3/AU now offers **`Download macOS Installer (.zip)`** (`NOVATION.sequencer.v1.9.0.0_installer.zip` with Intel & Apple Silicon launchers) alongside **`Download Bundle (.zip)`**, plus a **`Fixed defaults`** badge, `launchd` `~` note, clickable **`macOS Installer Download Targets`** card (`https://tools.doerd.de/NOCTURNsequencer/...`), dismissible export status banner, and `Copy`/`Copied` feedback.
-  - **Pitch Encoder Double-Click Reset**: Double-clicking `K1`–`K8` on **Sample Pitch (`PCH`)** now resets cleanly to **`0 st` (`MIDI 64`)** instead of `-12 st` (`0`), matching the web app.
+  - **Native macOS Installer ZIP Export (`MacInstallerBuilder`)**: The **Daemon** tab in Standalone/VST3/AU offers **`Download macOS Installer (.zip)`** (`NOVATION.sequencer.v1.9.0.1_installer.zip` with Intel & Apple Silicon launchers) alongside **`Download Bundle (.zip)`**, plus a **`Fixed defaults`** badge, `launchd` `~` note, clickable **`macOS Installer Download Targets`** card (`https://tools.doerd.de/NOCTURNsequencer/...`), dismissible export status banner, and `Copy`/`Copied` feedback.
+  - **Pitch Encoder Double-Click Reset**: Double-clicking `K1`–`K8` on **Sample Pitch (`PCH`)** resets cleanly to **`0 st` (`MIDI 64`)** instead of `-12 st` (`0`), matching the web app.
   - **Standalone Footer & Help Polish**: Footer accurately displays `(Standalone)` vs `(VST3 / AU)`, and **Help** shows custom loaded sample names in the `K1`–`K8` inspector plus the complete DAW list (`Bitwig Studio`, `Maschine`, `Studio One`, etc.).
 - **Automated macOS Release Archives (`./dist-macos/`)**: `build_macos.sh` packages finished builds cleanly with `ditto` into:
   - `NOCTURNsequencer-STANDALONE_mac.zip` (`.app`)
   - `NOCTURNsequencer-VST3.zip` (`.vst3`)
   - `NOCTURNsequencer-AU.zip` (`.component`)
-  - `NOVATION.sequencer.v1.9.0.0_installer.zip` (separated Apple Silicon & Intel installer)
-- **Locked LaunchDaemon Defaults & Unified ZIP Bundle**: The **Daemon** tab displays read-only default paths (`~/NOCTURN.sequencer/...`, `~/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/Components`, `com.doerd.nocturnsequencer`) and provides unified ZIP exports (`NOCTURNsequencer-LaunchDaemon_v1.9.0.0.zip` & `NOVATION.sequencer.v1.9.0.0_installer.zip`).
-- **Separated Intel & Apple Silicon macOS Installer (`NOVATION.sequencer.v1.9.0.0_installer.zip`)**: Includes `install_macos_apple_silicon.command` (`arm64`) and `install_macos_intel.command` (`x86_64`), customizable VST3/AU paths, wrapper/config/log setup, absolute-path `launchd` `.plist` generation, automatic downloads from `https://tools.doerd.de/NOCTURNsequencer/...`, quarantine removal, and Audio Unit cache refresh.
-- **Dynamic ZIP Naming**: Exporting the native plugin source archive downloads **`NOCTURNsequencer_v1.9.0.0.zip`** matching the active app version.
-- **Rebranded & Versioned UI**: Top bar displays **`NOCTURN.sequencer v1.9.0.0`** in both the web app and native VST3 / AU / Standalone plugin.
+  - `NOVATION.sequencer.v1.9.0.1_installer.zip` (separated Apple Silicon & Intel installer)
+- **Locked LaunchDaemon Defaults & Unified ZIP Bundle**: The **Daemon** tab displays read-only default paths (`~/NOCTURN.sequencer/...`, `~/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/Components`, `com.doerd.nocturnsequencer`) and provides unified ZIP exports (`NOCTURNsequencer-LaunchDaemon_v1.9.0.1.zip` & `NOVATION.sequencer.v1.9.0.1_installer.zip`).
+- **Separated Intel & Apple Silicon macOS Installer (`NOVATION.sequencer.v1.9.0.1_installer.zip`)**: Includes `install_macos_apple_silicon.command` (`arm64`) and `install_macos_intel.command` (`x86_64`), customizable VST3/AU paths, wrapper/config/log setup, absolute-path `launchd` `.plist` generation, automatic downloads from `https://tools.doerd.de/NOCTURNsequencer/...`, quarantine removal, and Audio Unit cache refresh.
+- **Dynamic ZIP Naming**: Exporting the native plugin source archive downloads **`NOCTURNsequencer_v1.9.0.1.zip`** matching the active app version.
+- **Rebranded & Versioned UI**: Top bar displays **`NOCTURN.sequencer v1.9.0.1`** in both the web app and native VST3 / AU / Standalone plugin.
 - **Per-Track Sample Pitch (`PCH`)**: Added **Sample Pitch (`-12` to `+12` semitones, default `0 st`)** on the Speed Dial right before `ATK / Attack`. Works seamlessly across all 8 built-in TR drum synth voices and custom loaded `WAV`/`AIFF`/`MP3`/`OGG`/`FLAC` samples.
 - **DAW Profile Switcher (`MASCHINE` / `BITWIG`)**: Switch profiles in the native plugin **Config** tab to automatically configure MIDI channels, knob CCs, touch CCs, pad notes, Speed Dial, push button, and crossfader mappings for **NI Maschine** (`nocturn-maschine.json`) or **Bitwig Studio** (`nocturn-bitwig.json`).
 - **Always-On DAW Host Sync (VST3 / AU)**: Tempo (including live and fractional BPM changes), Play/Stop, loops, and timeline seeks automatically follow your host DAW playhead with drift-free PPQ-locked swung 16ths.
@@ -89,7 +100,7 @@ npm run preview  # preview production bundle on port 3000
 ```
 
 ### Export Native Plugin Source Archive
-Click **`VST3 / AU Source (.zip)`** in the web app footer to download `NOCTURNsequencer_v1.9.0.0.zip` containing the complete C++/JUCE 8 project, build scripts, installer templates, and documentation (`README.md`, `DOCUMENTATION.md`, `CHANGELOG.md`).
+Click **`VST3 / AU Source (.zip)`** in the web app footer to download `NOCTURNsequencer_v1.9.0.1.zip` containing the complete C++/JUCE 8 project, build scripts, installer templates, and documentation (`README.md`, `DOCUMENTATION.md`, `CHANGELOG.md`).
 
 ---
 
@@ -142,10 +153,10 @@ After compiling, `build_macos.sh` automatically packages all macOS artifacts usi
 | `NOCTURNsequencer-STANDALONE_mac.zip` | `./build-macos/NovationNocturnAutocrap_artefacts/Release/Standalone/` | `https://tools.doerd.de/NOCTURNsequencer/NOCTURNsequencer-STANDALONE_mac.zip` |
 | `NOCTURNsequencer-VST3.zip` | `./build-macos/NovationNocturnAutocrap_artefacts/Release/VST3/` | `https://tools.doerd.de/NOCTURNsequencer/NOCTURNsequencer-VST3.zip` |
 | `NOCTURNsequencer-AU.zip` | `./build-macos/NovationNocturnAutocrap_artefacts/Release/AU/` | `https://tools.doerd.de/NOCTURNsequencer/NOCTURNsequencer-AU.zip` |
-| `NOVATION.sequencer.v1.9.0.0_installer.zip` | `./installer/` (Apple Silicon + Intel) | Optional installer download |
+| `NOVATION.sequencer.v1.9.0.1_installer.zip` | `./installer/` (Apple Silicon + Intel) | Optional installer download |
 
 #### 4. Automated macOS Installer (Apple Silicon & Intel)
-Unzip `NOVATION.sequencer.v1.9.0.0_installer.zip` (also downloadable from the **Daemon** tab in the web app, Standalone app, and plugins) and launch the script matching your Mac:
+Unzip `NOVATION.sequencer.v1.9.0.1_installer.zip` (also downloadable from the **Daemon** tab in the web app, Standalone app, and plugins) and launch the script matching your Mac:
 - **Apple Silicon (`arm64`):** `./install_macos_apple_silicon.command`
 - **Intel (`x86_64`):** `./install_macos_intel.command`
 
