@@ -1,9 +1,9 @@
 # NOCTURN.sequencer
 
-**Version:** `v1.9.0.1`  
-**Platforms:** Web App (`React + TypeScript + Vite`) · Native Plugin (`VST3` / `Audio Unit (AU)` / `Standalone` via C++20 & JUCE 8.0.4)
+**Version:** `v1.0.0`  
+**Platforms:** Web App (`React + TypeScript + Vite`) | Native Plugin (`VST3` / `Audio Unit (AU)` / `Standalone` via C++20 & JUCE 8.0.4)
 
-**NOCTURN.sequencer** turns the classic **Novation Nocturn** USB MIDI controller (via the `autocrap` driver bridge) into a **16 / 32 / 64-step polymetric drum machine & sample sequencer**, complete with a virtual hardware controller, live MIDI/OSC signal monitor, JSON mapping editor, one-click **MASCHINE** & **BITWIG** DAW profiles, macOS LaunchDaemon generator, and interactive hardware help guide.
+**NOCTURN.sequencer** turns the classic **Novation Nocturn** USB MIDI controller into a **16 / 32 / 64-step polymetric drum machine & sample sequencer** with a **built-in zero-daemon macOS IOKit USB driver**, **raw relative encoders + `0.1×` fine-tune**, **Bank 1 & Bank 2 Speed Dial attributes (13 total)**, **hold-step velocity editing**, **Multi-Out audio bus routing**, **Live MIDI Out**, **drag-and-drop SMF Format 0 MIDI & 2-pass loop-optimized WAV stem export**, virtual controller, live signal monitor, one-click **MASCHINE** & **BITWIG** DAW profiles, macOS LaunchDaemon generator, and interactive hardware help guide.
 
 - **Full Technical & User Manual:** [`DOCUMENTATION.md`](./DOCUMENTATION.md)
 - **Version History:** [`CHANGELOG.md`](./CHANGELOG.md)
@@ -23,59 +23,37 @@
 
 ## Versioning Policy
 
-NOCTURN.sequencer uses a 4-part version displayed directly in the top bar next to the title (`NOCTURN.sequencer v1.9.0.1`):
+NOCTURN.sequencer uses standard 3-part semantic versioning (`MAJOR.MINOR.PATCH`) displayed in the top bar next to the title (`NOCTURN.sequencer v1.0.0`):
 
 ```
-MAJOR . MINOR . PATCH . BUILD
-  1   .   9   .   0   .   1
+MAJOR . MINOR . PATCH
+  1   .   0   .   0
 ```
 
-| Segment | Meaning |
-| --- | --- |
-| **MAJOR** | Breaking protocol, state format, or major architectural overhaul |
-| **MINOR** | New features (e.g., macOS Installer & release archives, Sample Pitch, DAW profiles, 64-step polymetry, JUCE plugin) |
-| **PATCH** | Bug fixes, DSP/timing fixes, macOS/Windows/Linux build fixes |
-| **BUILD** | Incremental hotfix, packaging, or documentation revision |
-
-> Note: `package.json` uses the 3-part npm-compatible semver (`1.9.0`), while the UI, CMake project (`VERSION 1.9.0.1`), `NOCTURN_APP_VERSION`, exported source `.zip` (`NOCTURNsequencer_v1.9.0.1.zip`), macOS installer (`NOVATION.sequencer.v1.9.0.1_installer.zip`), and changelog use the full 4-part version (`1.9.0.1`).
+Pre-1.0 releases have been cleanly renumbered from legacy 4-part tags (`1.0.0.0`–`1.9.0.1`) to `0.0.0`–`0.9.1` in [`CHANGELOG.md`](./CHANGELOG.md).
 
 ---
 
-## Highlights (`v1.9.0.1`)
+## What's New in `v1.0.0`
 
-- **Repository Screenshots Gallery**: Added 7 high-resolution UI screenshots under [`screenshots/`](./screenshots/) displayed as a clickable **3×3 thumbnail grid** directly in `README.md` (`MainView1`, `MainView2`, `ControllerView`, `ConfigView`, `DaemonView`, `HelpView`, `About`).
-- **Full 1:1 Web App, Standalone & Plugin Parity**: Brought the native VST3 / AU / Standalone plugins into complete feature and UI parity with the web app (keeping DAW host sync & `MASCHINE`/`BITWIG` profiles native-only):
-  - **About Overlay (`AboutModalComponent`)**: Clicking **`NOCTURN.sequencer`** in the top bar opens the developer modal featuring **gemichelst aka doerd**, **doerd.de**, **buntepanther.com**, and `github.com/gemichelst/NovationNocturnSequencer` with clickable browser links and `Esc`/backdrop dismiss.
-  - **Native macOS Installer ZIP Export (`MacInstallerBuilder`)**: The **Daemon** tab in Standalone/VST3/AU offers **`Download macOS Installer (.zip)`** (`NOVATION.sequencer.v1.9.0.1_installer.zip` with Intel & Apple Silicon launchers) alongside **`Download Bundle (.zip)`**, plus a **`Fixed defaults`** badge, `launchd` `~` note, clickable **`macOS Installer Download Targets`** card (`https://tools.doerd.de/NOCTURNsequencer/...`), dismissible export status banner, and `Copy`/`Copied` feedback.
-  - **Pitch Encoder Double-Click Reset**: Double-clicking `K1`–`K8` on **Sample Pitch (`PCH`)** resets cleanly to **`0 st` (`MIDI 64`)** instead of `-12 st` (`0`), matching the web app.
-  - **Standalone Footer & Help Polish**: Footer accurately displays `(Standalone)` vs `(VST3 / AU)`, and **Help** shows custom loaded sample names in the `K1`–`K8` inspector plus the complete DAW list (`Bitwig Studio`, `Maschine`, `Studio One`, etc.).
-- **Automated macOS Release Archives (`./dist-macos/`)**: `build_macos.sh` packages finished builds cleanly with `ditto` into:
-  - `NOCTURNsequencer-STANDALONE_mac.zip` (`.app`)
-  - `NOCTURNsequencer-VST3.zip` (`.vst3`)
-  - `NOCTURNsequencer-AU.zip` (`.component`)
-  - `NOVATION.sequencer.v1.9.0.1_installer.zip` (separated Apple Silicon & Intel installer)
-- **Locked LaunchDaemon Defaults & Unified ZIP Bundle**: The **Daemon** tab displays read-only default paths (`~/NOCTURN.sequencer/...`, `~/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/Components`, `com.doerd.nocturnsequencer`) and provides unified ZIP exports (`NOCTURNsequencer-LaunchDaemon_v1.9.0.1.zip` & `NOVATION.sequencer.v1.9.0.1_installer.zip`).
-- **Separated Intel & Apple Silicon macOS Installer (`NOVATION.sequencer.v1.9.0.1_installer.zip`)**: Includes `install_macos_apple_silicon.command` (`arm64`) and `install_macos_intel.command` (`x86_64`), customizable VST3/AU paths, wrapper/config/log setup, absolute-path `launchd` `.plist` generation, automatic downloads from `https://tools.doerd.de/NOCTURNsequencer/...`, quarantine removal, and Audio Unit cache refresh.
-- **Dynamic ZIP Naming**: Exporting the native plugin source archive downloads **`NOCTURNsequencer_v1.9.0.1.zip`** matching the active app version.
-- **Rebranded & Versioned UI**: Top bar displays **`NOCTURN.sequencer v1.9.0.1`** in both the web app and native VST3 / AU / Standalone plugin.
-- **Per-Track Sample Pitch (`PCH`)**: Added **Sample Pitch (`-12` to `+12` semitones, default `0 st`)** on the Speed Dial right before `ATK / Attack`. Works seamlessly across all 8 built-in TR drum synth voices and custom loaded `WAV`/`AIFF`/`MP3`/`OGG`/`FLAC` samples.
-- **DAW Profile Switcher (`MASCHINE` / `BITWIG`)**: Switch profiles in the native plugin **Config** tab to automatically configure MIDI channels, knob CCs, touch CCs, pad notes, Speed Dial, push button, and crossfader mappings for **NI Maschine** (`nocturn-maschine.json`) or **Bitwig Studio** (`nocturn-bitwig.json`).
-- **Always-On DAW Host Sync (VST3 / AU)**: Tempo (including live and fractional BPM changes), Play/Stop, loops, and timeline seeks automatically follow your host DAW playhead with drift-free PPQ-locked swung 16ths.
-- **Polymetric 16 / 32 / 64-Step Sequencer**: Independent loop length per lane (`K1`–`K8`), smart bar tiling on expansion, `Copy → Next` page duplication, per-step velocity (`12–127`), **Follow Playhead** auto-paging, and Saved Patterns with **Pattern Name + Project/Track Title**.
-- **Interactive Hardware Help & Tooltips**: Dedicated **Help** tab in the native plugin with an interactive Novation Nocturn outline, hover/click inspector for every knob/button/slider, quick-reference cards, and dark-themed hover tooltips on every control.
-- **Glowing Hardware/Software LEDs**: Live 16-LED hardware mirror strip, BPM-synced pulse animations, `Smooth Trail (Comet)` running light, overlap-safe restore timers, `K1`–`K8` hit flashes, and optional `CC 80` beat ring pulse.
+- **Raw Relative Encoder Mode, `0.1×` Fine-Tune & Native LED Ring Modes**: Defaults to **Raw relative delta mode** (`RAW`, toggleable to `ACC`) so switching Speed Dial attributes, banks, or patterns never jumps values. Hold **`SHIFT`** while turning `K1`–`K8` (or dragging/scrolling UI encoders) for **`0.1×` precision** (internal float precision). Native hardware & UI ring styles: **`CenterZero`** (`PCH`, `PAN`), **`MinMax`** (level/filter/envelope/FX), and **`SingleDot`** (Speed Dial selector).
+- **Bank 2 Speed Dial Attributes (`PAN`, `RES`, `DRV`, `STR`)**: Toggle between **Bank 1** (`VOL`, `PCH`, `ATK`, `DEC`, `SUS`, `REL`, `FLT`, `REV`, `DLY`) and **Bank 2** (**`PAN`** stereo pan, **`RES`** filter resonance `Q 0.7–18.0`, **`DRV`** soft-clip saturation `0–63` → lo-fi bitcrush `64–127`, **`STR`** sample start offset `0–90%`) via UI toggle buttons, **double-tap `CC 81` (`< 350 ms`)**, or **`SHIFT + B5`**.
+- **Direct Hardware Velocity Editing (Hold Step + Turn)**: Hold any step button **`B1`–`B16`** (physical or UI pad) and turn the **Speed Dial** (or encoder) to edit that step's exact velocity (`12–127`). The Speed Dial 11-LED ring mirrors the velocity while held and snaps back on release.
+- **Built-In Zero-Daemon Native macOS IOKit USB Driver**: `NocturnDriverBridge` includes a native macOS **IOKit (`IOUSBLib.h`)** direct USB interrupt driver (`-framework IOKit -framework CoreFoundation`, universal `arm64` + `x86_64`, zero Homebrew `libusb` required). Talks directly to `VID 0x1235 / PID 0x000A` out of the box with selectable `TransportBackend` (`Auto`, `Direct USB (IOKit)`, `autocrap MIDI`, `OSC Bridge`).
+- **Multi-Output Audio Bus Routing (Native Plugin)**: JUCE 8 `BusesProperties` exposes **Main Stereo** + **`K1 Out`–`K8 Out`** aux stereo buses + **`FX Return`** stereo bus, with per-lane **`Main` / `Aux` / `Both`** routing.
+- **Live MIDI Out + Drag-and-Drop MIDI & 2-Pass Loop-Optimized WAV Stems**:
+  - Editable per-lane **MIDI Note** (`C1–G1` / `36–43` default) and toggleable **Per-Lane MIDI Channels (`Ch 1–8` vs global `Ch 10`)**.
+  - **`DRAG MIDI`**: Consolidated single-track **SMF Format 0 `.mid`** clip (480 PPQ, polymetric LCM loop length, swing, velocities, channels).
+  - **`DRAG WAV`**: **2-pass seamless loop-optimized 16-bit stereo WAV** (warms reverb/delay in pass 1, extracts clean loop in pass 2) for **Master Mix** or individual **`K1`–`K8`** stems.
+- **Native UI Encoding Fix**: Replaced raw non-ASCII UTF-8 literals (`·`, `—`) in JUCE C++ UI/mapping files with clean ASCII (`|`, `-`) to prevent garbled characters on macOS.
+- **Complete Changelog & Core Features Retained**: Always-on DAW host sync (native), `MASCHINE`/`BITWIG` profiles (native), Saved Patterns with Project/Track Title, polymetric 16/32/64-step sequencer, About overlay, interactive Help diagram, dark tooltips, and LaunchDaemon / macOS Installer ZIP builders.
 
 ---
 
-## IMPORTANT: Disable Novation Nocturn in Your DAW's MIDI Settings
+## Hardware Connection & DAW MIDI Setup
 
-Before loading **NOCTURN.sequencer** as a VST3 or AU plugin in **Ableton Live, Logic Pro, Cubase, FL Studio, Bitwig Studio, Maschine, Studio One, or Reaper**:
-
-1. Open your DAW's **MIDI / Control Surfaces Preferences**.
-2. **DISABLE both MIDI Input and MIDI Output** for **Novation Nocturn / autocrap** (do **not** enable Track, Sync, or Remote for it).
-3. Load **NOCTURN.sequencer** on a stereo instrument track and click **Connect MIDI** in the plugin top bar (or select the Nocturn port from the dropdown).
-
-> **Why?** The plugin opens a direct bidirectional MIDI connection to the Novation Nocturn for live knob ring feedback, running-light step LEDs, and `SHIFT` overlays. If your DAW also enables the Nocturn in its MIDI preferences, the DAW locks the port and triggers a **controller / port conflict error**.
+- **macOS Zero-Daemon USB (Recommended in `v1.0.0`):** The native VST3 / AU / Standalone plugin automatically connects to **Novation Nocturn (`VID 0x1235 / PID 0x000A`)** via the built-in **IOKit** direct USB driver — no `autocrap` daemon required and no CoreMIDI port contention.
+- **Optional `autocrap` MIDI Bridge:** If you choose the **autocrap MIDI** transport backend instead (or use WebMIDI), **disable both MIDI Input and MIDI Output** for **Novation Nocturn / autocrap** in your DAW's MIDI preferences (**Ableton Live, Logic Pro, Cubase, FL Studio, Bitwig Studio, Maschine, Studio One, Reaper**). Otherwise, the DAW locks the port and triggers a controller error.
 
 ---
 
@@ -100,7 +78,7 @@ npm run preview  # preview production bundle on port 3000
 ```
 
 ### Export Native Plugin Source Archive
-Click **`VST3 / AU Source (.zip)`** in the web app footer to download `NOCTURNsequencer_v1.9.0.1.zip` containing the complete C++/JUCE 8 project, build scripts, installer templates, and documentation (`README.md`, `DOCUMENTATION.md`, `CHANGELOG.md`).
+Click **`VST3 / AU Source (.zip)`** in the web app footer to download `NOCTURNsequencer_v1.0.0.zip` containing the complete C++/JUCE 8 project, build scripts, installer templates, and documentation (`README.md`, `DOCUMENTATION.md`, `CHANGELOG.md`).
 
 ---
 
@@ -112,17 +90,8 @@ The native plugin lives in [`native-plugin/`](./native-plugin/) (or inside the e
 
 #### 1. Prerequisites
 - macOS `11.0+` (Big Sur or newer)
-- **Xcode** (recommended) or Xcode Command Line Tools:
-  ```bash
-  xcode-select --install
-  # If full Xcode is installed, ensure it is selected:
-  sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-  ```
-- **Homebrew** packages:
-  ```bash
-  brew install cmake pkg-config libusb
-  ```
-  > `libusb` enables optional direct USB Interrupt I/O (`0x1235:0x000A`). Note: if Homebrew's `libusb` is single-arch (`arm64` only) during a universal build, CMake automatically disables direct USB cleanly and uses MIDI/OSC drivers.
+- **Xcode** (recommended) or Xcode Command Line Tools (`xcode-select --install`)
+- **Homebrew** packages: `brew install cmake pkg-config` (optional: `libusb` only for legacy libusb fallback — built-in **IOKit** requires zero external libraries and supports universal `arm64` + `x86_64` out of the box)
 
 #### 2. Build
 ```bash
@@ -135,112 +104,82 @@ chmod +x build_macos.sh
 
 **Build environment overrides (optional):**
 ```bash
-# Single-arch native build (also enables single-arch Homebrew libusb):
-NOCTURN_BUILD_UNIVERSAL=OFF ./build_macos.sh
-
-# Target newer macOS SDK (e.g. macOS 15):
-MACOSX_DEPLOYMENT_TARGET=15.0 ./build_macos.sh
-
-# Force a clean rebuild including juceaide:
-CLEAN_BUILD=1 ./build_macos.sh
+NOCTURN_BUILD_UNIVERSAL=OFF ./build_macos.sh   # Single-arch native build
+MACOSX_DEPLOYMENT_TARGET=15.0 ./build_macos.sh # Target newer macOS SDK
+CLEAN_BUILD=1 ./build_macos.sh                 # Force full clean rebuild incl. juceaide
 ```
 
 #### 3. Packaged Release Archives (`./dist-macos/`)
-After compiling, `build_macos.sh` automatically packages all macOS artifacts using `ditto` (preserving symlinks, frameworks, and signatures) and prints SHA-256 checksums:
-
 | Archive | Source Path | Download / Hosting URL |
 | --- | --- | --- |
 | `NOCTURNsequencer-STANDALONE_mac.zip` | `./build-macos/NovationNocturnAutocrap_artefacts/Release/Standalone/` | `https://tools.doerd.de/NOCTURNsequencer/NOCTURNsequencer-STANDALONE_mac.zip` |
 | `NOCTURNsequencer-VST3.zip` | `./build-macos/NovationNocturnAutocrap_artefacts/Release/VST3/` | `https://tools.doerd.de/NOCTURNsequencer/NOCTURNsequencer-VST3.zip` |
 | `NOCTURNsequencer-AU.zip` | `./build-macos/NovationNocturnAutocrap_artefacts/Release/AU/` | `https://tools.doerd.de/NOCTURNsequencer/NOCTURNsequencer-AU.zip` |
-| `NOVATION.sequencer.v1.9.0.1_installer.zip` | `./installer/` (Apple Silicon + Intel) | Optional installer download |
+| `NOVATION.sequencer.v1.0.0_installer.zip` | `./installer/` (Apple Silicon + Intel) | Optional installer download |
 
 #### 4. Automated macOS Installer (Apple Silicon & Intel)
-Unzip `NOVATION.sequencer.v1.9.0.1_installer.zip` (also downloadable from the **Daemon** tab in the web app, Standalone app, and plugins) and launch the script matching your Mac:
+Unzip `NOVATION.sequencer.v1.0.0_installer.zip` (also downloadable from the **Daemon** tab) and launch the script matching your Mac:
 - **Apple Silicon (`arm64`):** `./install_macos_apple_silicon.command`
 - **Intel (`x86_64`):** `./install_macos_intel.command`
 
-The installer lets you customize the VST3 & AU paths (defaults: `~/Library/Audio/Plug-Ins/VST3` and `~/Library/Audio/Plug-Ins/Components`), keeps Standalone in `/Applications`, creates `~/NOCTURN.sequencer/{bin,config}`, installs the wrapper script, `nocturn-*.json` configs, log files, and resolved `com.doerd.nocturnsequencer.plist` (expanding `~` to absolute paths for `launchd`), downloads & extracts all three archives cleanly, removes `com.apple.quarantine`, refreshes `AudioComponentRegistrar`, and offers to load the LaunchAgent.
-
 #### 5. Local Installed Output Locations
-CMake automatically installs the plugin bundles after compilation (`COPY_PLUGIN_AFTER_BUILD TRUE`):
 - **VST3:** `~/Library/Audio/Plug-Ins/VST3/NOCTURN.sequencer.vst3`
 - **AU:** `~/Library/Audio/Plug-Ins/Components/NOCTURN.sequencer.component`
 - **Standalone:** `build-macos/NovationNocturnAutocrap_artefacts/Release/Standalone/NOCTURN.sequencer.app`
 
-#### 6. Refresh macOS Audio Unit Cache (if Logic Pro doesn't list it)
+If Logic Pro doesn't list the AU immediately:
 ```bash
 killall -9 AudioComponentRegistrar
 ```
-Then restart Logic Pro and run **Plug-in Manager → Rescan**.
 
 ---
 
 ### Windows (VST3 + Standalone)
-
-#### 1. Prerequisites
-- **Visual Studio 2022** with *Desktop development with C++*
-- **CMake 3.22+** (included with VS or from cmake.org)
-- Optional: `libusb-1.0` via `vcpkg` (`vcpkg install libusb`)
-
-#### 2. Build & Install
+Install **Visual Studio 2022** (*Desktop development with C++*) and **CMake 3.22+**, then run:
 ```powershell
 cd native-plugin
 .\build_windows.ps1
 ```
-
-#### 3. Installed Output Locations
 - **VST3:** `C:\Program Files\Common Files\VST3\NOCTURN.sequencer.vst3`
 - **Standalone:** `build-win\NovationNocturnAutocrap_artefacts\Release\Standalone\NOCTURN.sequencer.exe`
 
 ---
 
 ### Linux (VST3 + Standalone)
-
-#### 1. Prerequisites (Ubuntu / Debian)
 ```bash
 sudo apt install build-essential cmake pkg-config \
   libasound2-dev libfreetype6-dev libx11-dev libxinerama-dev \
   libxrandr-dev libxcursor-dev libwebkit2gtk-4.1-dev libusb-1.0-0-dev
-```
 
-#### 2. Build & Install
-```bash
 cd native-plugin
 chmod +x build_linux.sh
 ./build_linux.sh
 ```
-
-#### 3. Installed Output Locations
 - **VST3:** `~/.vst3/NOCTURN.sequencer.vst3`
 - **Standalone:** `build-linux/NovationNocturnAutocrap_artefacts/Release/Standalone/NOCTURN.sequencer`
 
 ---
 
-### Building with an Existing Local JUCE Checkout
-```bash
-cmake -S native-plugin -B build -DJUCE_DIR=/path/to/JUCE
-cmake --build build --config Release
-```
+## Hardware MIDI Map (`v1.0.0`)
 
----
-
-## Hardware MIDI Map (`nocturn-midi.json` Default)
-
-| Control | Direction | CC / Sequence | Normal Mode | `SHIFT` Mode (Hold `CC 81`) |
+| Control | Direction | CC / Sequence | Normal Mode | `SHIFT` / Hold Mode |
 | --- | --- | --- | --- | --- |
-| `K1`–`K8` Encoders | In / Out (LED Ring) | `CC 64–71` | Edit active Speed Dial attribute for lane `K1`–`K8` | Same parameter editing |
+| `K1`–`K8` Encoders | In / Out (LED Ring) | `CC 64–71` | Edit active attribute (`RAW` relative default; `CenterZero` for `PCH`/`PAN`) | **Hold `SHIFT`:** `0.1×` fine-tune |
 | `K1`–`K8` Touch | In | `CC 95–102` | Select & audition sample lane, reload LEDs | Select & audition lane |
-| `B1`–`B4` | In / Out (LED) | `CC 112–115` | Toggle steps 1–4 on active page | Jump to **Page 1–4** |
-| `B8` | In / Out (LED) | `CC 119` | Toggle step 8 on active page | Toggle **Follow Playhead** |
-| `B14`–`B16` | In / Out (LED) | `CC 125–127` | Toggle steps 14–16 on active page | Set lane length **16 / 32 / 64** |
-| `speedDial` | In / Out (LED Ring) | `CC 74` / `CC 80` | Cycle 9 attributes (`VOL`, `PCH`, `ATK`, `DEC`, `SUS`, `REL`, `FLT`, `REV`, `DLY`) | Sweep lane length **16 / 32 / 64** |
-| `speedDialButton` | In | `CC 81` | Quick tap `< 260 ms`: Play / Stop (Standalone) | Hold: Activate **SHIFT** |
+| `B1`–`B4` | In / Out (LED) | `CC 112–115` | Toggle steps 1–4; **hold + turn dial = velocity (12–127)** | **`SHIFT + B1–B4`:** Jump to Page 1–4 |
+| `B5` | In / Out (LED) | `CC 116` | Toggle step 5; hold + turn dial = velocity | **`SHIFT + B5`:** Toggle **Bank 1 ↔ Bank 2** |
+| `B8` | In / Out (LED) | `CC 119` | Toggle step 8; hold + turn dial = velocity | **`SHIFT + B8`:** Toggle **Follow Playhead** |
+| `B14`–`B16` | In / Out (LED) | `CC 125–127` | Toggle steps 14–16; hold + turn dial = velocity | **`SHIFT + B14–B16`:** Set length **16 / 32 / 64** |
+| `speedDial` | In / Out (LED Ring) | `CC 74` / `CC 80` | Cycle active Bank attrs (`SingleDot` ring) | Hold `SHIFT`: length; **Hold step**: velocity (`MinMax` ring) |
+| `speedDialButton` | In | `CC 81` | Tap: Play/Stop (Standalone) | **Double-tap (`<350 ms`):** Bank 1↔2 · **Hold:** `SHIFT` |
 | `xfader` | In | `[72, 73]` (8-bit) | Swing, Master Volume, or FX Return | — |
 | `xfaderTouch` | In | `CC 83` | Crossfader touch signal | — |
 
-### DAW Profiles (`Config` Tab)
+### Speed Dial Attributes (13 Total)
+- **Bank 1 (9):** `VOL` | `PCH` *(Center-Zero, default `0 st`)* | `ATK` | `DEC` | `SUS` | `REL` | `FLT` | `REV` | `DLY`
+- **Bank 2 (4):** `PAN` *(Center-Zero, default `C`)* | `RES` *(`Q 0.7–18.0`)* | `DRV` *(`0–63` sat / `64–127` bitcrush)* | `STR` *(`0–90%` start offset)*
 
+### DAW Profiles (`Config` Tab — Native Plugin)
 | Profile | File | MIDI Channel(s) | Knobs `K1`–`K8` | Touch | Pads `B1`–`B16` | Speed Dial / Push | Crossfader |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Default** | `nocturn-midi.json` | Ch 14 (`0xBD`, JSON `13`) | `CC 64–71` | `CC 95–102` | `CC 112–127` | `CC 74` (LED `80`) / `CC 81` | `[72, 73]` |
@@ -249,13 +188,15 @@ cmake --build build --config Release
 
 ---
 
-## Troubleshooting
+## Recent Changelog Summary
 
-- **Controller / port conflict error in DAW:** Disable **Novation Nocturn / autocrap** in your DAW's MIDI Input & Output settings and connect inside the plugin header instead.
-- **`juceaide` link error on macOS (`___cxa_init_primary_exception` / `std::exception_ptr`):** `build_macos.sh` automatically clears polluted `LDFLAGS`/`CPPFLAGS`/`CPATH`/`LIBRARY_PATH` env vars and pins AppleClang + SDK via `xcrun`. If it persists, verify `xcode-select -p` or run `MACOSX_DEPLOYMENT_TARGET=15.0 ./build_macos.sh`.
-- **Single-arch Homebrew `libusb` warning on macOS universal build:** Expected when Homebrew installs `arm64`-only `libusb`. CMake automatically falls back to MIDI/OSC/Host drivers; run `NOCTURN_BUILD_UNIVERSAL=OFF ./build_macos.sh` if you specifically want direct USB on your host architecture.
-- **Logic Pro doesn't show the new AU:** Run `killall -9 AudioComponentRegistrar` and rescan in Logic's Plug-in Manager.
-- **Plugin renamed from `Novation Nocturn Autocrap`:** Internal plugin manufacturer/ID codes (`NvNa` / `Nctn`) and CMake target name are intentionally preserved so existing DAW sessions and cached `build-macos/` folders remain compatible.
+See full details in [`CHANGELOG.md`](./CHANGELOG.md).
+
+- **`v1.0.0` (2026-12-30):** Raw relative encoders, `SHIFT` `0.1×` fine-tune, native LED ring modes, Bank 2 (`PAN`, `RES`, `DRV`, `STR`), hold-step velocity editing, built-in zero-daemon macOS IOKit USB driver, Multi-Out audio bus routing (`Main` + `K1–K8` + `FX Return`), Live MIDI Out, drag-and-drop SMF Format 0 MIDI & 2-pass WAV stem exports, ASCII UI cleanup, and version reset (`0.0.0`–`0.9.1` → `1.0.0`).
+- **`v0.9.1` (2026-12-29):** Added 7 UI screenshots in a 3×3 `README.md` grid.
+- **`v0.9.0` (2026-12-29):** Full 1:1 native plugin parity (`AboutModalComponent`, `MacInstallerBuilder`, Pitch reset to `0 st`, Daemon tab parity).
+- **`v0.8.0` (2026-12-29):** Automated macOS release archives (`dist-macos/`), locked LaunchDaemon defaults, unified ZIP bundle, and Apple Silicon / Intel installer.
+- **`v0.0.0`–`v0.7.0`:** Initial Web App, TR drum synth, polymetric 16/32/64-step sequencer, native JUCE 8 VST3/AU/Standalone plugin, always-on DAW host sync, Sample Pitch, `MASCHINE`/`BITWIG` profiles, and interactive Help guide.
 
 ---
 

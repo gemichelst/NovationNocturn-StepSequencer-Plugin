@@ -32,12 +32,13 @@ const LED_ANGLES = Array.from({ length: 11 }, (_, i) => {
 
 const SHIFT_ROWS: Array<{ key: string; desc: string }> = [
   { key: 'B1 – B4', desc: 'Jump directly to Pages 1–4 (steps 1–64)' },
+  { key: 'B5', desc: 'Toggle Speed Dial Bank 1 (9) / Bank 2 (PAN, RES, DRV, STR)' },
   { key: 'B8', desc: 'Toggle Follow Playhead auto page flip' },
-  { key: 'B14', desc: 'Set selected lane length to 16 steps (1 bar)' },
-  { key: 'B15', desc: 'Set selected lane length to 32 steps (2 bars)' },
-  { key: 'B16', desc: 'Set selected lane length to 64 steps (4 bars)' },
+  { key: 'B14 – B16', desc: 'Set selected lane length to 16 / 32 / 64 steps' },
   { key: 'Speed Dial', desc: 'Sweep lane length (16 / 32 / 64 steps)' },
-  { key: 'Tap CC 81', desc: 'Quick tap (<260 ms): Play / Stop transport' },
+  { key: 'K1 – K8', desc: 'Hold SHIFT while turning for 0.1× precision fine-tune' },
+  { key: 'Tap / 2×Tap', desc: 'Tap CC 81: Play/Stop · Double-tap CC 81: Toggle Bank 1/2' },
+  { key: 'Hold B1–B16', desc: 'Hold any step + turn Speed Dial/encoder to edit velocity (12–127)' },
   { key: 'Touch K1–K8', desc: 'Select & audition sample lane (when stopped)' },
 ];
 
@@ -57,9 +58,9 @@ export const HelpTab: React.FC<HelpTabProps> = ({ tracks, midiOutChannel }) => {
         id: `knob-${i}`,
         title: `K${i + 1} Rotary Encoder (${name})`,
         midiInfo: `Ch ${midiOutChannel} (${chHex}) · Turn: CC ${NOCTURN_MIDI.knobInBase + i} · LED Ring: CC ${NOCTURN_MIDI.knobOutBase + i} · Touch: CC ${NOCTURN_MIDI.knobTouchBase + i}`,
-        normalUse: `Adjusts the currently selected Speed Dial parameter (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, or DLY) for lane K${i + 1} (${name}). Touching or selecting K${i + 1} focuses its steps on B1–B16 and auditions the sound when stopped.`,
-        shiftUse: 'Same lane parameter control while holding SHIFT. LED collar updates immediately to mirror the lane value.',
-        tip: `Drag vertically or scroll on screen, double-click to reset (Pitch resets to 0 st). Use the upload icon on K${i + 1} in Sequencer to load custom WAV/MP3/OGG samples.`,
+        normalUse: `Adjusts the currently selected Speed Dial parameter across Bank 1 (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, DLY) or Bank 2 (PAN, RES, DRV, STR) for lane K${i + 1} (${name}). Touching K${i + 1} selects its lane and auditions it when stopped.`,
+        shiftUse: 'Hold SHIFT while turning K1–K8 for 0.1× precision fine-tuning (micro-pitch, subtle filter sweeps, pan tweaks).',
+        tip: `Drag vertically or scroll (hold Shift for 0.1× fine-tune), double-click to reset (Pitch -> 0 st, Pan -> Center).`,
       };
     }
 
@@ -68,6 +69,8 @@ export const HelpTab: React.FC<HelpTabProps> = ({ tracks, midiOutChannel }) => {
         'Hold CC 81 (Speed Dial Push) to switch to SHIFT overlay mode. Unassigned SHIFT buttons do nothing.';
       if (i < 4) {
         shiftUse = `SHIFT + B${i + 1}: Jump straight to Page ${i + 1} (steps ${i * 16 + 1}–${(i + 1) * 16}).`;
+      } else if (i === 4) {
+        shiftUse = 'SHIFT + B5: Toggle Speed Dial Bank 1 (9 attrs) / Bank 2 (PAN, RES, DRV, STR).';
       } else if (i === 7) {
         shiftUse =
           'SHIFT + B8: Toggle Follow Playhead (auto-flip pages as the sequence plays across 32/64 steps).';
@@ -85,9 +88,9 @@ export const HelpTab: React.FC<HelpTabProps> = ({ tracks, midiOutChannel }) => {
         id: `btn-${i}`,
         title: `Button B${i + 1} (Step ${i + 1})`,
         midiInfo: `Ch ${midiOutChannel} (${chHex}) · Press: CC ${NOCTURN_MIDI.buttonInBase + i} · LED Out: CC ${NOCTURN_MIDI.buttonOutBase + i}`,
-        normalUse: `Toggles step ${i + 1} on the active page (1–16, 17–32, 33–48, or 49–64) for the currently selected sample lane. Blinks with the playhead running light.`,
+        normalUse: `Tap to toggle step ${i + 1} on the active page. Hold B${i + 1} and turn Speed Dial or an encoder to edit step velocity (12–127) with live Speed Dial ring feedback.`,
         shiftUse,
-        tip: 'Use the Velocity lane directly below the pads in Sequencer to shape accents per step (12–127).',
+        tip: 'Use the Velocity lane directly below the pads or hold any step button + turn Speed Dial to shape accents.',
       };
     }
 
@@ -96,21 +99,21 @@ export const HelpTab: React.FC<HelpTabProps> = ({ tracks, midiOutChannel }) => {
       title: 'Speed Dial (Large Center Encoder)',
       midiInfo: `Ch ${midiOutChannel} (${chHex}) · Turn: CC ${NOCTURN_MIDI.speedDialIn} · LED Ring: CC ${NOCTURN_MIDI.speedDialOut}`,
       normalUse:
-        'Selects which of the 9 parameters K1–K8 control across all 8 lanes: VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, or DLY. Pulses on every quarter-note beat when beat ring pulse is enabled.',
+        'Selects the active attribute in Bank 1 (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, DLY) or Bank 2 (PAN, RES, DRV, STR). Uses Single-Dot LED ring mode and pulses on beats.',
       shiftUse:
-        'Hold CC 81 + Turn Speed Dial: changes the selected lane length between 16, 32, and 64 steps.',
-      tip: 'Hover any attribute button in Sequencer to see its exact range and sound-shaping effect.',
+        'Hold CC 81 + Turn Speed Dial: changes the selected lane length between 16, 32, and 64 steps. While holding any step button, edits that step’s velocity.',
+      tip: 'Double-tap CC 81 or press SHIFT + B5 to flip between Bank 1 and Bank 2.',
     };
 
     map.speedDialBtn = {
       id: 'speedDialBtn',
       title: 'Speed Dial Push Button (CC 81)',
-      midiInfo: `Ch ${midiOutChannel} (${chHex}) · Push: CC ${NOCTURN_MIDI.speedDialButtonIn} · Tap (<260 ms) vs Hold`,
+      midiInfo: `Ch ${midiOutChannel} (${chHex}) · Push: CC ${NOCTURN_MIDI.speedDialButtonIn} · Tap / 2×Tap / Hold`,
       normalUse:
-        'Quick Tap (<260 ms): Starts or stops step sequencer playback (same as Spacebar or the Play/Stop button).',
+        'Quick Tap: Starts or stops playback. Double-Tap (<350 ms): Toggles Speed Dial Bank 1 / Bank 2 (PAN, RES, DRV, STR).',
       shiftUse:
-        'Press & Hold: Activates SHIFT overlay on B1–B16 (Pages 1–4, Follow Playhead, 16/32/64 lane length) and Speed Dial (lane length).',
-      tip: 'You can also toggle SHIFT on screen using the SHIFT · Steps & Pages button below the Speed Dial in Sequencer.',
+        'Press & Hold: Activates SHIFT overlay (B1–B4 Pages, B5 Bank, B8 Follow, B14–B16 Length) and 0.1× fine-tune on K1–K8.',
+      tip: 'You can also toggle SHIFT and Bank 1 / Bank 2 directly in the Sequencer panel.',
     };
 
     map.xfader = {
@@ -313,7 +316,7 @@ export const HelpTab: React.FC<HelpTabProps> = ({ tracks, midiOutChannel }) => {
             {[...leftButtons, ...rightButtons].map(({ i, x, y }) => {
               const id: HotspotId = `btn-${i}`;
               const isActive = activeId === id;
-              const isShiftKey = i < 4 || i === 7 || i >= 13;
+              const isShiftKey = i < 4 || i === 4 || i === 7 || i >= 13;
               return (
                 <g
                   key={id}
@@ -535,12 +538,16 @@ export const HelpTab: React.FC<HelpTabProps> = ({ tracks, midiOutChannel }) => {
         <div className="rounded-xl bg-zinc-900 border border-zinc-800 p-4 space-y-3">
           <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
             <Sliders className="w-4 h-4 text-amber-400" />
-            Speed Dial Attributes (K1–K8)
+            Speed Dial Attributes (Bank 1 &amp; 2)
           </h3>
-          <ul className="space-y-2 text-xs">
+          <ul className="space-y-1.5 text-xs">
             {KNOB_ATTRIBUTES.map((attr) => (
               <li key={attr.key} className="flex items-start gap-2.5">
-                <span className="font-mono text-[11px] font-semibold text-amber-300 w-9 shrink-0 pt-0.5">
+                <span
+                  className={`font-mono text-[11px] font-semibold w-10 shrink-0 pt-0.5 ${
+                    attr.bank === 2 ? 'text-cyan-300' : 'text-amber-300'
+                  }`}
+                >
                   {attr.shortLabel}
                 </span>
                 <span className="text-zinc-300 leading-snug">{attr.description}</span>

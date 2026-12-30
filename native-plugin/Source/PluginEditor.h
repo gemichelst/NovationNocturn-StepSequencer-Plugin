@@ -24,6 +24,7 @@ namespace nocturn
  * - Spacebar play/stop shortcut
  */
 class NovationNocturnEditor : public juce::AudioProcessorEditor,
+                              public juce::DragAndDropContainer,
                               private juce::Timer
 {
 public:

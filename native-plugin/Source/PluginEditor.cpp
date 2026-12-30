@@ -24,7 +24,7 @@ NovationNocturnEditor::NovationNocturnEditor(NovationNocturnProcessor& p)
     brandBtn_.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
     brandBtn_.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
     brandBtn_.setColour(juce::TextButton::textColourOffId, theme::kZinc100);
-    brandBtn_.setTooltip("About NOCTURN.sequencer — developer info & links.");
+    brandBtn_.setTooltip("About NOCTURN.sequencer - developer info & links.");
     brandBtn_.onClick = [this]()
     {
         aboutModal_.setBounds(getLocalBounds());
@@ -234,12 +234,12 @@ void NovationNocturnEditor::paint(juce::Graphics& g)
     g.drawHorizontalLine(fy, 0.0f, static_cast<float>(getWidth()));
     g.setColour(theme::kZinc500);
     g.setFont(theme::uiFont(11.0f));
-    g.drawText(juce::String("NOCTURN.sequencer · v" NOCTURN_APP_VERSION)
+    g.drawText(juce::String("NOCTURN.sequencer | v" NOCTURN_APP_VERSION)
                + (proc_.isStandalone() ? " (Standalone)" : " (VST3 / AU)"),
                20, fy, 420, 32, juce::Justification::centredLeft, false);
-    g.drawText("Spacebar to play/stop · Hold CC 81 for SHIFT · MIDI Out Ch " +
+    g.drawText("Spacebar to play/stop | Hold CC 81: SHIFT | 2x CC 81: Bank 2 | MIDI Ch " +
                juce::String(proc_.getSequencer().getChaseSettings().midiOutChannel),
-               getWidth() - 460, fy, 440, 32, juce::Justification::centredRight, false);
+               getWidth() - 500, fy, 480, 32, juce::Justification::centredRight, false);
 }
 
 void NovationNocturnEditor::resized()

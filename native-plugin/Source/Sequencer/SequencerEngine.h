@@ -27,6 +27,7 @@ public:
     SampleTrack getTrackSnapshot(int index) const;
     int getSelectedSample() const noexcept { return selectedSample_.load(); }
     int getSelectedAttrIndex() const noexcept { return selectedAttrIndex_.load(); }
+    KnobBank getActiveBank() const noexcept { return activeBank_.load(); }
     int getActivePage() const noexcept { return activePage_.load(); }
     bool isFollowPlayhead() const noexcept { return followPlayhead_.load(); }
     bool isShiftActive() const noexcept { return shiftActive_.load(); }
@@ -51,6 +52,8 @@ public:
     void setXfaderValue(int val);
     void setSelectedSample(int index);
     void setSelectedAttrIndex(int index);
+    void setActiveBank(KnobBank bank);
+    void toggleBank();
     void setActivePage(int page);
     void setFollowPlayhead(bool follow);
     void toggleFollowPlayhead();
@@ -62,6 +65,9 @@ public:
     void setStep(int trackIndex, int globalStepIdx, bool on);
     void setStepVelocity(int trackIndex, int globalStepIdx, int vel);
     void setKnobParam(int trackIndex, KnobAttribute attr, int value);
+    void setKnobParamFloat(int trackIndex, KnobAttribute attr, float value);
+    void setTrackMidiNote(int trackIndex, int midiNote);
+    void setTrackOutputRoute(int trackIndex, OutputRoute route);
     void toggleMute(int trackIndex);
     void setMuted(int trackIndex, bool muted);
     void clearTrack(int trackIndex);
@@ -121,6 +127,7 @@ private:
 
     std::atomic<int>              selectedSample_    { 0 };
     std::atomic<int>              selectedAttrIndex_ { 0 };
+    std::atomic<KnobBank>         activeBank_        { KnobBank::Bank1 };
     std::atomic<int>              activePage_        { 0 };
     std::atomic<bool>             followPlayhead_    { true };
     std::atomic<bool>             shiftActive_       { false };

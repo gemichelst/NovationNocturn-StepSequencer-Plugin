@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-APP_VERSION="1.9.0.1"
+APP_VERSION="1.0.0"
 BUILD_DIR="build-macos"
 BUILD_TYPE="${BUILD_TYPE:-Release}"
 DEPLOY_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
@@ -26,7 +26,7 @@ echo "=== Building NOCTURN.sequencer v${APP_VERSION} (AU + VST3 + Standalone) ==
 echo "Compiler: $APPLE_CXX"
 echo "SDK:      $APPLE_SDK"
 echo "Target:   macOS $DEPLOY_TARGET (universal: $UNIVERSAL)"
-echo "Tip: install libusb for optional direct USB I/O: brew install libusb pkg-config"
+echo "USB:      Built-in macOS IOKit direct USB driver enabled (zero-daemon, arm64 + x86_64)"
 
 # Only clear stale CMake/juceaide state if juceaide hasn't been built yet (or CLEAN_BUILD=1).
 JUCEAIDE_BIN_1="$BUILD_DIR/_deps/juce-build/tools/extras/Build/juceaide/juceaide_artefacts/Debug/juceaide"

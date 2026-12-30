@@ -20,7 +20,48 @@ enum class KnobAttribute
     Filter,
     Reverb,
     Delay,
+    // Bank 2 drum-shaping attributes
+    Pan,
+    Resonance,
+    Drive,
+    StartOffset,
     Count
+};
+
+constexpr int kNumKnobAttributes = static_cast<int>(KnobAttribute::Count); // 13
+
+enum class KnobBank : int
+{
+    Bank1 = 1,
+    Bank2 = 2
+};
+
+enum class LedRingMode : int
+{
+    MinMax = 0,
+    CenterZero,
+    SingleDot
+};
+
+enum class EncoderMode : int
+{
+    Raw = 0,       // Relative delta mode (zero value jumps, default)
+    Accumulate     // Absolute 0..127 mode
+};
+
+enum class TransportBackend : int
+{
+    Auto = 0,
+    DirectUsb,
+    AutocrapMidi,
+    Osc
+};
+
+enum class OutputRoute : int
+{
+    Main = 0,
+    Aux,
+    Both
 };
 
 struct KnobAttributeMeta
@@ -31,10 +72,13 @@ struct KnobAttributeMeta
     const char*   shortLabel;
     const char*   unit;
     const char*   description;
-    juce::String  formatValue(int midiVal) const;
+    KnobBank      bank;
+    int           defaultValue;
+    LedRingMode   ringMode;
+    juce::String  formatValue(float midiVal) const;
 };
 
-const std::array<KnobAttributeMeta, 9>& getKnobAttributes();
+const std::array<KnobAttributeMeta, kNumKnobAttributes>& getKnobAttributes();
 
 enum class SynthVoiceKind
 {
@@ -82,11 +126,17 @@ inline StepLength normalizeStepLength(int v) noexcept
 
 struct SampleParams
 {
-    // VOL, PCH (64 = 0 st), ATK, DEC, SUS, REL, FLT, REV, DLY
-    std::array<int, 9> values { 112, 64, 0, 44, 0, 28, 118, 6, 0 };
+    // Bank 1: VOL, PCH (64=0st), ATK, DEC, SUS, REL, FLT, REV, DLY
+    // Bank 2: PAN (64=C), RES (24), DRV (0), STR (0)
+    std::array<float, kNumKnobAttributes> values {
+        112.0f, 64.0f, 0.0f, 44.0f, 0.0f, 28.0f, 118.0f, 6.0f, 0.0f,
+        64.0f,  24.0f, 0.0f, 0.0f
+    };
 
-    int get(KnobAttribute attr) const noexcept { return values[static_cast<size_t>(attr)]; }
-    void set(KnobAttribute attr, int v) noexcept { values[static_cast<size_t>(attr)] = protocol::clampMidi7(v); }
+    int   get(KnobAttribute attr) const noexcept { return protocol::clampMidi7(static_cast<int>(std::round(values[static_cast<size_t>(attr)]))); }
+    float getFloat(KnobAttribute attr) const noexcept { return juce::jlimit(0.0f, 127.0f, values[static_cast<size_t>(attr)]); }
+    void  set(KnobAttribute attr, int v) noexcept { values[static_cast<size_t>(attr)] = static_cast<float>(protocol::clampMidi7(v)); }
+    void  setFloat(KnobAttribute attr, float v) noexcept { values[static_cast<size_t>(attr)] = juce::jlimit(0.0f, 127.0f, v); }
 };
 
 struct SampleTrack
@@ -101,6 +151,8 @@ struct SampleTrack
     std::array<bool, 64>             steps {};
     std::array<int, 64>              velocities {};
     SampleParams                     params;
+    int                              midiNote = 36; // GM C1..G1 (36..43)
+    OutputRoute                      outputRoute = OutputRoute::Main;
     juce::Colour                     accentColour;
 
     int lengthInt() const noexcept { return static_cast<int>(stepLength); }
@@ -132,6 +184,8 @@ struct SavedPattern
         std::array<bool, 64> steps {};
         std::array<int, 64>  velocities {};
         SampleParams         params;
+        int                  midiNote = 36;
+        OutputRoute          outputRoute = OutputRoute::Main;
     };
 
     std::array<TrackState, 8> tracks;
@@ -148,15 +202,20 @@ enum class LedChaseMode
 
 struct LedChaseSettings
 {
-    LedChaseMode mode                 = LedChaseMode::GlowTrail;
-    int          gatePercent          = 65;   // 15..95
-    bool         autoSelectOnKnobTurn = true;
-    bool         syncOnEveryEvent     = true;
-    int          midiOutChannel       = protocol::kDefaultChannelOneIdx; // 1..16
-    bool         autoDetectChannel    = true;
-    int          ledOnValue           = 127;  // 127 or 1
-    int          paceMs               = 2;    // 0..8
-    bool         beatRingPulse        = true; // CC 80 quarter-note pulse
+    LedChaseMode     mode                    = LedChaseMode::GlowTrail;
+    int              gatePercent             = 65;   // 15..95
+    bool             autoSelectOnKnobTurn    = true;
+    bool             syncOnEveryEvent        = true;
+    int              midiOutChannel          = protocol::kDefaultChannelOneIdx; // 1..16
+    bool             autoDetectChannel       = true;
+    int              ledOnValue              = 127;  // 127 or 1
+    int              paceMs                  = 2;    // 0..8
+    bool             beatRingPulse           = true; // CC 80 quarter-note pulse
+    EncoderMode      encoderMode             = EncoderMode::Raw;
+    TransportBackend transportBackend        = TransportBackend::Auto;
+    bool             midiNoteOutEnabled      = true;
+    bool             midiNotePerLaneChannels = false;
+    int              midiNoteGlobalChannel   = 10;
 };
 
 enum class CrossfaderTarget
@@ -233,28 +292,80 @@ struct DaemonLogFile
 };
 
 // Shared conversion helpers (identical to src/audio/drumEngine.ts & src/data/sequencerPresets.ts)
-inline double midiToSeconds(int val, double minMs, double maxMs) noexcept
+inline double midiToSeconds(double val, double minMs, double maxMs) noexcept
 {
-    const double norm = static_cast<double>(protocol::clampMidi7(val)) / 127.0;
+    const double norm = juce::jlimit(0.0, 127.0, val) / 127.0;
     return (minMs + norm * norm * (maxMs - minMs)) / 1000.0;
 }
 
-inline double midiToCutoffHz(int val) noexcept
+inline double midiToCutoffHz(double val) noexcept
 {
-    const double norm = static_cast<double>(protocol::clampMidi7(val)) / 127.0;
+    const double norm = juce::jlimit(0.0, 127.0, val) / 127.0;
     return 80.0 * std::pow(18000.0 / 80.0, norm);
 }
 
-inline double midiToPitchSemitones(int val) noexcept
+inline double midiToPitchSemitones(double val) noexcept
 {
-    const int c = protocol::clampMidi7(val);
-    return (c <= 64) ? (static_cast<double>(c - 64) * 12.0 / 64.0)
-                     : (static_cast<double>(c - 64) * 12.0 / 63.0);
+    const double c = juce::jlimit(0.0, 127.0, val);
+    return (c <= 64.0) ? ((c - 64.0) * 12.0 / 64.0)
+                       : ((c - 64.0) * 12.0 / 63.0);
 }
 
-inline double midiToPitchRatio(int val) noexcept
+inline double midiToPitchRatio(double val) noexcept
 {
     return std::pow(2.0, midiToPitchSemitones(val) / 12.0);
+}
+
+inline double midiToPan(double val) noexcept
+{
+    const double c = juce::jlimit(0.0, 127.0, val);
+    return (c <= 64.0) ? ((c - 64.0) / 64.0) : ((c - 64.0) / 63.0);
+}
+
+inline double midiToResonanceQ(double val) noexcept
+{
+    const double norm = juce::jlimit(0.0, 127.0, val) / 127.0;
+    return 0.7 + norm * norm * 17.3; // Q 0.7 .. 18.0
+}
+
+inline double midiToStartOffset(double val) noexcept
+{
+    return (juce::jlimit(0.0, 127.0, val) / 127.0) * 0.90; // 0 .. 90%
+}
+
+inline juce::String formatMidiNoteName(int note)
+{
+    static const char* kNames[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    const int n = protocol::clampMidi7(note);
+    const int octave = (n / 12) - 2; // 36 = C1
+    return juce::String(kNames[n % 12]) + juce::String(octave) + " (" + juce::String(n) + ")";
+}
+
+inline int computeGcd(int a, int b) noexcept
+{
+    a = std::abs(a);
+    b = std::abs(b);
+    while (b != 0)
+    {
+        const int t = b;
+        b = a % b;
+        a = t;
+    }
+    return a > 0 ? a : 1;
+}
+
+inline int computeLcm(int a, int b) noexcept
+{
+    if (a <= 0 || b <= 0) return 16;
+    return (a / computeGcd(a, b)) * b;
+}
+
+inline int computeTracksLoopSteps(const std::array<SampleTrack, 8>& tracks) noexcept
+{
+    int lcm = 16;
+    for (const auto& t : tracks)
+        lcm = computeLcm(lcm, std::max(1, t.lengthInt()));
+    return juce::jlimit(16, 256, lcm);
 }
 
 inline juce::String formatHexByte(int n)

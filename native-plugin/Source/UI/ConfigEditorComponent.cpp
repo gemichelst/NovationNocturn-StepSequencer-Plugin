@@ -26,7 +26,7 @@ ConfigEditorComponent::ConfigEditorComponent(NovationNocturnProcessor& proc)
     const auto& presets = NocturnMappingEngine::getPresets();
     for (size_t i = 0; i < 3; ++i)
     {
-        presetBtns_[i].setButtonText(juce::String(presets[i].label) + " — " + presets[i].filename);
+        presetBtns_[i].setButtonText(juce::String(presets[i].label) + " - " + presets[i].filename);
         presetBtns_[i].setTooltip(presets[i].description);
         presetBtns_[i].onClick = [this, i]()
         {
@@ -160,7 +160,7 @@ void ConfigEditorComponent::MappingsTable::paint(juce::Graphics& g)
 
         g.setFont(theme::monoFont(11.0f));
         g.setColour(theme::kZinc400);
-        juce::String inStr = "—";
+        juce::String inStr = "-";
         if (!ctrl.ctrlInSequence.empty())
         {
             juce::StringArray s;
@@ -171,7 +171,7 @@ void ConfigEditorComponent::MappingsTable::paint(juce::Graphics& g)
             inStr = juce::String(ctrl.ctrlInNum);
         g.drawText(inStr, colX[3], y, 100, rowH, juce::Justification::centredLeft, false);
 
-        g.drawText(ctrl.ctrlOutNum >= 0 ? juce::String(ctrl.ctrlOutNum) : "—",
+        g.drawText(ctrl.ctrlOutNum >= 0 ? juce::String(ctrl.ctrlOutNum) : "-",
                    colX[4], y, 80, rowH, juce::Justification::centredLeft, false);
 
         g.setColour(theme::kEmerald300);
@@ -247,7 +247,7 @@ void ConfigEditorComponent::paint(juce::Graphics& g)
         const auto meta = NocturnMappingEngine::getDawProfileMeta(dp);
         g.setColour(theme::kAmber300);
         g.setFont(theme::monoFont(10.5f, true));
-        g.drawText(juce::String(meta.label) + " ACTIVE  ·  " + meta.summary,
+        g.drawText(juce::String(meta.label) + " ACTIVE  |  " + meta.summary,
                    344, 0, std::max(100, getWidth() - 358), 52,
                    juce::Justification::centredLeft, true);
     }
@@ -256,7 +256,7 @@ void ConfigEditorComponent::paint(juce::Graphics& g)
         const auto meta = NocturnMappingEngine::getPresetMeta(proc_.getPresetKey());
         g.setColour(theme::kZinc400);
         g.setFont(theme::monoFont(10.5f));
-        g.drawText("Default preset: " + juce::String(meta.filename) + "  ·  Click MASCHINE or BITWIG to auto-configure MIDI.",
+        g.drawText("Default preset: " + juce::String(meta.filename) + "  |  Click MASCHINE or BITWIG to auto-configure MIDI.",
                    344, 0, std::max(100, getWidth() - 358), 52,
                    juce::Justification::centredLeft, true);
     }

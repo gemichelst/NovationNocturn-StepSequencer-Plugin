@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# NOCTURN.sequencer v1.9.0.1 — Shared macOS Installer Core
+# NOCTURN.sequencer v1.0.0 — Shared macOS Installer Core
 # Invoked by install_macos_apple_silicon.command (arm64) or install_macos_intel.command (x86_64)
 
 TARGET_ARCH="${1:-auto}"
@@ -16,7 +16,7 @@ STANDALONE_DEST="/Applications"
 DAEMON_LABEL="com.doerd.nocturnsequencer"
 
 echo "============================================================"
-echo "  NOCTURN.sequencer v1.9.0.1 — macOS Setup"
+echo "  NOCTURN.sequencer v1.0.0 — macOS Setup"
 if [[ "$TARGET_ARCH" == "arm64" ]]; then
   echo "  Target Architecture: Apple Silicon (arm64)"
 elif [[ "$TARGET_ARCH" == "x86_64" ]]; then
@@ -213,9 +213,10 @@ killall -9 AudioComponentRegistrar 2>/dev/null || true
 echo "[5/5] Final checks..."
 if [[ ! -x "$BIN_DIR/autocrap/autocrap" && ! -x "$BIN_DIR/autocrap" && -z "$(command -v autocrap 2>/dev/null || true)" ]]; then
   echo ""
-  echo "NOTE: The 'autocrap' hardware bridge binary was not found on this Mac yet."
-  echo "      Install autocrap into '$BIN_DIR/autocrap/' (or /opt/homebrew/bin) to enable"
-  echo "      automatic launch when the Novation Nocturn is plugged in."
+  echo "NOTE: Optional 'autocrap' bridge binary was not found on this Mac."
+  echo "      On macOS, NOCTURN.sequencer v1.0.0 includes a built-in zero-daemon IOKit"
+  echo "      USB driver for VID 0x1235 / PID 0x000A, so autocrap is only needed if you"
+  echo "      prefer the legacy CoreMIDI / OSC bridge."
 fi
 
 if [[ -f "$PLIST_AGENT_PATH" ]]; then
@@ -238,10 +239,10 @@ fi
 
 echo ""
 echo "============================================================"
-echo "  Installation Complete! (NOCTURN.sequencer v1.9.0.1)"
+echo "  Installation Complete! (NOCTURN.sequencer v1.0.0)"
 echo "============================================================"
-echo "  IMPORTANT: In your DAW (Ableton, Logic, Bitwig, Maschine,"
-echo "  Cubase, Reaper), DISABLE Novation Nocturn / autocrap in"
-echo "  MIDI Input & Output preferences so the plugin can open"
-echo "  the hardware port directly without conflicts."
+echo "  USB: Built-in zero-daemon macOS IOKit driver connects"
+echo "  directly to Novation Nocturn (VID 0x1235 / PID 0x000A)."
+echo "  If using the optional autocrap MIDI bridge instead, keep"
+echo "  Nocturn/autocrap DISABLED in your DAW MIDI preferences."
 echo "============================================================"

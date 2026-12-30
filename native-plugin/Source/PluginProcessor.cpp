@@ -1,8 +1,19 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Sequencer/ExportGenerator.h"
 
 namespace nocturn
 {
+
+static juce::AudioProcessor::BusesProperties makeBusProperties()
+{
+    auto props = juce::AudioProcessor::BusesProperties()
+        .withOutput("Output", juce::AudioChannelSet::stereo(), true);
+    for (int i = 0; i < 8; ++i)
+        props = props.withOutput("K" + juce::String(i + 1) + " Out", juce::AudioChannelSet::stereo(), false);
+    props = props.withOutput("FX Return", juce::AudioChannelSet::stereo(), false);
+    return props;
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout NovationNocturnProcessor::createParameterLayout()
 {
@@ -23,13 +34,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout NovationNocturnProcessor::cr
     const auto initTracks = createInitialTracks();
     for (int t = 0; t < 8; ++t)
     {
-        for (int a = 0; a < 9; ++a)
+        for (int a = 0; a < kNumKnobAttributes; ++a)
         {
             const juce::String id = "t" + juce::String(t) + "_" + attrs[static_cast<size_t>(a)].id;
             const juce::String name = "K" + juce::String(t + 1) + " " + attrs[static_cast<size_t>(a)].label;
             params.push_back(std::make_unique<juce::AudioParameterInt>(
                 juce::ParameterID(id, 1), name, 0, 127,
-                initTracks[static_cast<size_t>(t)].params.values[static_cast<size_t>(a)]));
+                static_cast<int>(std::round(initTracks[static_cast<size_t>(t)].params.values[static_cast<size_t>(a)]))));
         }
     }
 
@@ -37,11 +48,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout NovationNocturnProcessor::cr
 }
 
 NovationNocturnProcessor::NovationNocturnProcessor()
-    : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor(makeBusProperties()),
       apvts_(*this, nullptr, "PARAMETERS", createParameterLayout())
 {
     scratchHits_.reserve(16);
     scratchVisuals_.reserve(16);
+    pendingNoteOffs_.reserve(64);
 
     selectConfigPreset(PresetKey::NocturnMidi);
 
@@ -49,6 +61,10 @@ NovationNocturnProcessor::NovationNocturnProcessor()
     {
         processIncomingMidiCc(ch, cc, val, src);
     });
+
+    const auto backend = sequencer_.getChaseSettings().transportBackend;
+    if (backend == TransportBackend::Auto || backend == TransportBackend::DirectUsb)
+        driverBridge_.startDirectUsb();
 
     startTimer(12);
 }
@@ -74,13 +90,23 @@ void NovationNocturnProcessor::releaseResources()
 
 bool NovationNocturnProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+        return false;
+    for (int i = 1; i < layouts.outputBuses.size(); ++i)
+    {
+        const auto& set = layouts.outputBuses.getReference(i);
+        if (!set.isDisabled() && set != juce::AudioChannelSet::stereo())
+            return false;
+    }
+    return true;
 }
 
 void NovationNocturnProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
+
+    const int numSamples = buffer.getNumSamples();
 
     // 1. Collect incoming DAW/host MIDI CC messages for message-thread dispatch
     for (const auto metadata : midiMessages)
@@ -135,7 +161,7 @@ void NovationNocturnProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
 
     // 3. Advance sample-accurate polymetric sequencer clock (always PPQ-locked in VST3/AU hosts)
     sequencer_.advanceClock(currentSampleRate_,
-                            buffer.getNumSamples(),
+                            numSamples,
                             hasHostPlayHead,
                             hostPlaying,
                             hasHostBpm,
@@ -148,9 +174,44 @@ void NovationNocturnProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
 
     drumEngine_.setBpm(sequencer_.getEffectiveBpm());
 
+    // Emit due pending live MIDI Note Offs
+    for (size_t i = 0; i < pendingNoteOffs_.size();)
+    {
+        auto& pno = pendingNoteOffs_[i];
+        if (pno.remainingSamples < numSamples)
+        {
+            const int off = static_cast<int>(std::max<int64_t>(0, pno.remainingSamples));
+            midiMessages.addEvent(juce::MidiMessage::noteOff(pno.channel, pno.note, static_cast<juce::uint8>(0)), off);
+            pno = pendingNoteOffs_.back();
+            pendingNoteOffs_.pop_back();
+        }
+        else
+        {
+            pno.remainingSamples -= numSamples;
+            ++i;
+        }
+    }
+
     const auto tracks = sequencer_.getTracksSnapshot();
+    const auto chase = sequencer_.getChaseSettings();
+    const int64_t noteLenSamples = std::max<int64_t>(1, static_cast<int64_t>(currentSampleRate_ * 0.1));
+
     for (const auto& hit : scratchHits_)
-        drumEngine_.trigger(tracks[static_cast<size_t>(hit.trackIndex)], hit.sampleOffset, hit.velocity);
+    {
+        const auto& trk = tracks[static_cast<size_t>(hit.trackIndex)];
+        drumEngine_.trigger(trk, hit.sampleOffset, hit.velocity);
+
+        if (chase.midiNoteOutEnabled)
+        {
+            const int ch = chase.midiNotePerLaneChannels ? (hit.trackIndex + 1) : protocol::clampChannel(chase.midiNoteGlobalChannel);
+            const int note = protocol::clampMidi7(trk.midiNote);
+            const int vel = juce::jlimit(1, 127, hit.velocity);
+            const int off = juce::jlimit(0, std::max(0, numSamples - 1), hit.sampleOffset);
+            midiMessages.addEvent(juce::MidiMessage::noteOn(ch, note, static_cast<juce::uint8>(vel)), off);
+            if (pendingNoteOffs_.size() < 64)
+                pendingNoteOffs_.push_back({ static_cast<int64_t>(off) + noteLenSamples, ch, note });
+        }
+    }
 
     for (const auto& ev : scratchVisuals_)
     {
@@ -159,8 +220,36 @@ void NovationNocturnProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
             visualBuf_[static_cast<size_t>(scope.startIndex1)] = ev;
     }
 
-    // 4. Render audio DSP
-    drumEngine_.process(buffer, buffer.getNumSamples());
+    // 4. Render multi-output audio DSP (Main Stereo + optional K1..K8 aux buses + optional FX Return)
+    juce::AudioBuffer<float> mainBuf = getBusBuffer(buffer, false, 0);
+    std::array<juce::AudioBuffer<float>, 8> auxStorage;
+    std::array<juce::AudioBuffer<float>*, 8> auxPtrs {};
+    const int totalOutBuses = getBusCount(false);
+    for (int i = 0; i < 8; ++i)
+    {
+        const int busIdx = 1 + i;
+        if (busIdx < totalOutBuses)
+        {
+            if (auto* bus = getBus(false, busIdx); bus != nullptr && bus->isEnabled())
+            {
+                auxStorage[static_cast<size_t>(i)] = getBusBuffer(buffer, false, busIdx);
+                if (auxStorage[static_cast<size_t>(i)].getNumChannels() > 0)
+                    auxPtrs[static_cast<size_t>(i)] = &auxStorage[static_cast<size_t>(i)];
+            }
+        }
+    }
+    juce::AudioBuffer<float> fxStorage;
+    juce::AudioBuffer<float>* fxPtr = nullptr;
+    if (9 < totalOutBuses)
+    {
+        if (auto* bus = getBus(false, 9); bus != nullptr && bus->isEnabled())
+        {
+            fxStorage = getBusBuffer(buffer, false, 9);
+            if (fxStorage.getNumChannels() > 0)
+                fxPtr = &fxStorage;
+        }
+    }
+    drumEngine_.processMultiOut(mainBuf, auxPtrs, fxPtr, numSamples);
 
     // 5. Emit queued host MIDI OUT LED feedback messages
     const int avail = hostMidiFifo_.getNumReady();
@@ -274,6 +363,20 @@ void NovationNocturnProcessor::sendAndLogMidiOut(int ccNum, int value, const juc
     pushLog(false, ctrl, label, clamped, 0, ccNum, ch);
 }
 
+int NovationNocturnProcessor::computeSpeedDialLedPos() const
+{
+    const int attrIdx = sequencer_.getSelectedAttrIndex();
+    const auto bank = sequencer_.getActiveBank();
+    const auto indices = getAttributeIndicesForBank(bank);
+    if (indices.size() <= 1) return 0;
+    int pos = 0;
+    for (size_t i = 0; i < indices.size(); ++i)
+    {
+        if (indices[i] == attrIdx) { pos = static_cast<int>(i); break; }
+    }
+    return static_cast<int>(std::round((static_cast<double>(pos) / static_cast<double>(indices.size() - 1)) * 127.0));
+}
+
 void NovationNocturnProcessor::syncHardwareLeds(bool logSummary, int pageOverride, int shiftOverride)
 {
     const auto tracks = sequencer_.getTracksSnapshot();
@@ -288,6 +391,12 @@ void NovationNocturnProcessor::syncHardwareLeds(bool logSummary, int pageOverrid
     const bool isShift = shiftOverride >= 0 ? (shiftOverride != 0) : sequencer_.isShiftActive();
     const int pageOffset = page * 16;
 
+    // Drive native Nocturn USB LED ring modes (center-zero for PCH/PAN, min-max otherwise, single dot for Speed Dial)
+    for (int k = 0; k < 8; ++k)
+        driverBridge_.sendRingMode(static_cast<uint8_t>(protocol::kKnobOutBase + k), attr.ringMode);
+    driverBridge_.sendRingMode(static_cast<uint8_t>(protocol::kSpeedDialOut),
+                               heldStep_.load() >= 0 ? LedRingMode::MinMax : LedRingMode::SingleDot);
+
     driverBridge_.clearLedQueue();
 
     std::vector<std::pair<int, int>> msgs;
@@ -300,6 +409,8 @@ void NovationNocturnProcessor::syncHardwareLeds(bool logSummary, int pageOverrid
     if (isShift)
     {
         msgs.emplace_back(protocol::kButtonOutBase + page, chase.ledOnValue);
+        if (sequencer_.getActiveBank() == KnobBank::Bank2)
+            msgs.emplace_back(protocol::kButtonOutBase + protocol::kBankToggleBtn, chase.ledOnValue);
         if (sequencer_.isFollowPlayhead())
             msgs.emplace_back(protocol::kButtonOutBase + 7, chase.ledOnValue);
         const int lenBtn = track.stepLength == StepLength::Steps16 ? 13
@@ -314,8 +425,11 @@ void NovationNocturnProcessor::syncHardwareLeds(bool logSummary, int pageOverrid
             if (track.steps[static_cast<size_t>(pageOffset + s)])
                 msgs.emplace_back(protocol::kButtonOutBase + s, chase.ledOnValue);
         }
-        const int dialLed = static_cast<int>(std::round((attrIdx / 8.0) * 127.0));
-        msgs.emplace_back(protocol::kSpeedDialOut, dialLed);
+        const int held = heldStep_.load();
+        if (held >= 0 && held < 64)
+            msgs.emplace_back(protocol::kSpeedDialOut, track.velocities[static_cast<size_t>(held)]);
+        else
+            msgs.emplace_back(protocol::kSpeedDialOut, computeSpeedDialLedPos());
     }
 
     for (int k = 0; k < 8; ++k)
@@ -337,7 +451,7 @@ void NovationNocturnProcessor::syncHardwareLeds(bool logSummary, int pageOverrid
     {
         const juce::String portName = driverBridge_.getConnectedOutputName();
         const juce::String label = isShift
-            ? ("SHIFT LEDs K" + juce::String(sampleIdx + 1) + " (P" + juce::String(page + 1) + " · " + juce::String(track.lengthInt()) + "st -> " + portName + ")")
+            ? ("SHIFT LEDs K" + juce::String(sampleIdx + 1) + " (P" + juce::String(page + 1) + " | " + juce::String(track.lengthInt()) + "st -> " + portName + ")")
             : ("Clear+Sync K" + juce::String(sampleIdx + 1) + " P" + juce::String(page + 1) + " [" + juce::String(pageOffset + 1) + "-" + juce::String(pageOffset + 16) + "] -> " + portName);
         pushLog(false, nullptr, label, track.lengthInt(), 0, protocol::kButtonOutBase, chase.midiOutChannel);
     }
@@ -427,10 +541,10 @@ void NovationNocturnProcessor::timerCallback()
                 }
             }
 
-            if (chase.beatRingPulse && (ev.globalStep % 4 == 0))
+            if (chase.beatRingPulse && (ev.globalStep % 4 == 0) && heldStep_.load() < 0)
             {
                 const bool isDownbeat = (ev.globalStep % 16 == 0);
-                const int baseDialLed = static_cast<int>(std::round((sequencer_.getSelectedAttrIndex() / 8.0) * 127.0));
+                const int baseDialLed = computeSpeedDialLedPos();
                 const int pulseTarget = isDownbeat
                     ? (baseDialLed > 96 ? 0 : 127)
                     : (baseDialLed > 82 ? std::max(0, baseDialLed - 44) : std::min(127, baseDialLed + 44));
@@ -464,7 +578,10 @@ void NovationNocturnProcessor::timerCallback()
         if (dialRestoreDeadlineMs_ > 0 && nowMs >= dialRestoreDeadlineMs_)
         {
             dialRestoreDeadlineMs_ = 0;
-            const int baseDialLed = static_cast<int>(std::round((sequencer_.getSelectedAttrIndex() / 8.0) * 127.0));
+            const int held = heldStep_.load();
+            const int baseDialLed = (held >= 0 && held < 64)
+                ? track.velocities[static_cast<size_t>(held)]
+                : computeSpeedDialLedPos();
             sendMidiCcBoth(chase.midiOutChannel, protocol::kSpeedDialOut, baseDialLed);
         }
     }
@@ -521,8 +638,27 @@ void NovationNocturnProcessor::handleResetCustomSample(int trackIndex)
 
 void NovationNocturnProcessor::handleKnobParamChange(int trackIndex, KnobAttribute attr, int value, int delta)
 {
-    const int clamped = protocol::clampMidi7(value);
-    sequencer_.setKnobParam(trackIndex, attr, clamped);
+    handleKnobParamFloatChange(trackIndex, attr, static_cast<float>(protocol::clampMidi7(value)), static_cast<float>(delta));
+}
+
+void NovationNocturnProcessor::handleKnobParamFloatChange(int trackIndex, KnobAttribute attr, float value, float delta)
+{
+    const float clamped = juce::jlimit(0.0f, 127.0f, value);
+    const int rounded = protocol::clampMidi7(static_cast<int>(std::round(clamped)));
+
+    // Hold step + turn encoder edits that step's velocity directly
+    const int held = heldStep_.load();
+    if (held >= 0 && held < 64)
+    {
+        const int vel = juce::jlimit(protocol::kMinVelocity, protocol::kMaxVelocity, rounded);
+        sequencer_.setStepVelocity(sequencer_.getSelectedSample(), held, vel);
+        const auto chase = sequencer_.getChaseSettings();
+        sendMidiCcBoth(chase.midiOutChannel, protocol::kSpeedDialOut, vel);
+        pushLog(true, nullptr, "Hold Step " + juce::String(held + 1) + " Vel", vel, static_cast<int>(std::round(delta)));
+        return;
+    }
+
+    sequencer_.setKnobParamFloat(trackIndex, attr, clamped);
 
     const auto& attrs = getKnobAttributes();
     const juce::String paramId = "t" + juce::String(trackIndex) + "_" + attrs[static_cast<size_t>(attr)].id;
@@ -531,9 +667,10 @@ void NovationNocturnProcessor::handleKnobParamChange(int trackIndex, KnobAttribu
 
     const auto* ctrl = NocturnMappingEngine::findControl(expandedControls_, "knob" + juce::String(trackIndex));
     const auto chase = sequencer_.getChaseSettings();
-    sendMidiCcBoth(chase.midiOutChannel, protocol::kKnobOutBase + trackIndex, clamped);
-    pushLog(true, ctrl, "knob" + juce::String(trackIndex), clamped, delta);
-    pushLog(false, ctrl, "knob" + juce::String(trackIndex) + " LED", clamped, 0,
+    driverBridge_.sendRingMode(static_cast<uint8_t>(protocol::kKnobOutBase + trackIndex), attrs[static_cast<size_t>(attr)].ringMode);
+    sendMidiCcBoth(chase.midiOutChannel, protocol::kKnobOutBase + trackIndex, rounded);
+    pushLog(true, ctrl, "knob" + juce::String(trackIndex), rounded, static_cast<int>(std::round(delta)));
+    pushLog(false, ctrl, "knob" + juce::String(trackIndex) + " LED", rounded, 0,
             protocol::kKnobOutBase + trackIndex, chase.midiOutChannel);
 
     if (chase.autoSelectOnKnobTurn && sequencer_.getSelectedSample() != trackIndex)
@@ -574,10 +711,40 @@ void NovationNocturnProcessor::handleStepToggle(int trackIndex, int globalStepId
     }
 }
 
+void NovationNocturnProcessor::handleStepHoldStart(int globalStepIdx)
+{
+    if (globalStepIdx < 0 || globalStepIdx >= 64) return;
+    heldStep_.store(globalStepIdx);
+    const auto trk = sequencer_.getTrackSnapshot(sequencer_.getSelectedSample());
+    const int vel = trk.velocities[static_cast<size_t>(globalStepIdx)];
+    driverBridge_.sendRingMode(static_cast<uint8_t>(protocol::kSpeedDialOut), LedRingMode::MinMax);
+    sendMidiCcBoth(sequencer_.getChaseSettings().midiOutChannel, protocol::kSpeedDialOut, vel);
+}
+
+void NovationNocturnProcessor::handleStepHoldEnd(int globalStepIdx)
+{
+    if (heldStep_.load() == globalStepIdx || globalStepIdx < 0)
+    {
+        heldStep_.store(-1);
+        driverBridge_.sendRingMode(static_cast<uint8_t>(protocol::kSpeedDialOut), LedRingMode::SingleDot);
+        sendMidiCcBoth(sequencer_.getChaseSettings().midiOutChannel, protocol::kSpeedDialOut, computeSpeedDialLedPos());
+    }
+}
+
 void NovationNocturnProcessor::handleSpeedDialSequencerChange(int nextVal, int delta)
 {
     virtualSpeedDial_ = protocol::clampMidi7(nextVal);
     const auto* ctrl = NocturnMappingEngine::findControl(expandedControls_, "speedDial");
+
+    // Hold step + turn Speed Dial directly sets that step's exact velocity (12-127)
+    const int held = heldStep_.load();
+    if (held >= 0 && held < 64)
+    {
+        const int vel = juce::jlimit(protocol::kMinVelocity, protocol::kMaxVelocity, virtualSpeedDial_);
+        sequencer_.setStepVelocity(sequencer_.getSelectedSample(), held, vel);
+        sendAndLogMidiOut(protocol::kSpeedDialOut, vel, "Step " + juce::String(held + 1) + " Vel LED", ctrl);
+        return;
+    }
 
     if (sequencer_.isShiftActive())
     {
@@ -588,9 +755,13 @@ void NovationNocturnProcessor::handleSpeedDialSequencerChange(int nextVal, int d
         return;
     }
 
-    const int nextIdx = juce::jlimit(0, 8, static_cast<int>(std::round((virtualSpeedDial_ / 127.0) * 8.0)));
+    const auto indices = getAttributeIndicesForBank(sequencer_.getActiveBank());
+    if (indices.empty()) return;
+    const int pos = juce::jlimit(0, static_cast<int>(indices.size()) - 1,
+                                 static_cast<int>(std::round((virtualSpeedDial_ / 127.0) * static_cast<double>(indices.size() - 1))));
+    const int nextIdx = indices[static_cast<size_t>(pos)];
     pushLog(true, ctrl, "speedDial", virtualSpeedDial_, delta);
-    const int dialLed = static_cast<int>(std::round((nextIdx / 8.0) * 127.0));
+    const int dialLed = static_cast<int>(std::round((static_cast<double>(pos) / static_cast<double>(std::max<size_t>(1, indices.size() - 1))) * 127.0));
     sendAndLogMidiOut(protocol::kSpeedDialOut, dialLed, "speedDial LED", ctrl);
 
     if (nextIdx != sequencer_.getSelectedAttrIndex())
@@ -603,21 +774,33 @@ void NovationNocturnProcessor::handleSpeedDialSequencerChange(int nextVal, int d
 void NovationNocturnProcessor::handleSequencerSpeedDialButton(bool pressed)
 {
     virtualSpeedDialButton_ = pressed;
+    const int64_t nowMs = juce::Time::currentTimeMillis();
     if (pressed)
     {
-        shiftPressTimeMs_ = juce::Time::currentTimeMillis();
+        shiftPressTimeMs_ = nowMs;
         shiftActionUsed_ = false;
         sequencer_.setShiftActive(true);
         syncHardwareLeds(true, -1, 1);
     }
     else
     {
-        const int64_t heldMs = juce::Time::currentTimeMillis() - shiftPressTimeMs_;
+        const int64_t heldMs = nowMs - shiftPressTimeMs_;
         const bool used = shiftActionUsed_;
         sequencer_.setShiftActive(false);
-        syncHardwareLeds(false, -1, 0);
         if (heldMs < protocol::kShiftTapMaxMs && !used)
-            handleTogglePlayRequest();
+        {
+            if (lastSpeedTapMs_ > 0 && (nowMs - lastSpeedTapMs_) < protocol::kDoubleTapBankMs)
+            {
+                lastSpeedTapMs_ = 0;
+                handleToggleBank();
+            }
+            else
+            {
+                lastSpeedTapMs_ = nowMs;
+                handleTogglePlayRequest();
+            }
+        }
+        syncHardwareLeds(false, -1, 0);
     }
     pushLog(true, NocturnMappingEngine::findControl(expandedControls_, "speedDialButton"),
             "speedDialButton", pressed ? 127 : 0);
@@ -628,10 +811,28 @@ void NovationNocturnProcessor::handleSelectAttrIndex(int idx)
     sequencer_.setSelectedAttrIndex(idx);
     if (sequencer_.isShiftActive())
         sequencer_.setShiftActive(false);
-    const int dialLed = static_cast<int>(std::round((juce::jlimit(0, 8, idx) / 8.0) * 127.0));
-    sendAndLogMidiOut(protocol::kSpeedDialOut, dialLed, "speedDial LED",
+    sendAndLogMidiOut(protocol::kSpeedDialOut, computeSpeedDialLedPos(), "speedDial LED",
                       NocturnMappingEngine::findControl(expandedControls_, "speedDial"));
     syncHardwareLeds(true, -1, 0);
+}
+
+void NovationNocturnProcessor::handleSelectBank(KnobBank bank)
+{
+    sequencer_.setActiveBank(bank);
+    syncHardwareLeds(true);
+    setMidiNotice(bank == KnobBank::Bank2
+                  ? "Switched to Bank 2 (PAN, RES, DRV, STR)."
+                  : "Switched to Bank 1 (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, DLY).");
+}
+
+void NovationNocturnProcessor::handleToggleBank()
+{
+    sequencer_.toggleBank();
+    const auto bank = sequencer_.getActiveBank();
+    syncHardwareLeds(true);
+    setMidiNotice(bank == KnobBank::Bank2
+                  ? "Bank 2 active (PAN, RES, DRV, STR)."
+                  : "Bank 1 active (VOL, PCH, ATK, DEC, SUS, REL, FLT, REV, DLY).");
 }
 
 void NovationNocturnProcessor::handleSelectSample(int idx, bool triggerSound)
@@ -664,6 +865,16 @@ void NovationNocturnProcessor::handleSetAllTracksLength(StepLength len)
     setMidiNotice("Set all 8 sample lanes to " + juce::String(static_cast<int>(len)) + " steps.");
 }
 
+void NovationNocturnProcessor::handleSetTrackMidiNote(int trackIndex, int midiNote)
+{
+    sequencer_.setTrackMidiNote(trackIndex, midiNote);
+}
+
+void NovationNocturnProcessor::handleSetTrackOutputRoute(int trackIndex, OutputRoute route)
+{
+    sequencer_.setTrackOutputRoute(trackIndex, route);
+}
+
 void NovationNocturnProcessor::handleCopyPageToNext(int trackIndex, int fromPage)
 {
     sequencer_.copyPageToNext(trackIndex, fromPage);
@@ -688,6 +899,57 @@ void NovationNocturnProcessor::handleClearTrack(int trackIndex)
     sequencer_.clearTrack(trackIndex);
     if (trackIndex == sequencer_.getSelectedSample())
         syncHardwareLeds(true);
+}
+
+juce::File NovationNocturnProcessor::exportMidiToTempFile()
+{
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("NOCTURNsequencer_Exports");
+    dir.createDirectory();
+    const auto target = dir.getChildFile("NOCTURN_Pattern_" + juce::String(juce::Time::currentTimeMillis()) + ".mid");
+    if (saveMidiClipToFile(target))
+        return target;
+    return {};
+}
+
+juce::File NovationNocturnProcessor::exportWavToTempFile(int stemTrackIndex)
+{
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("NOCTURNsequencer_Exports");
+    dir.createDirectory();
+    const juce::String stemLabel = stemTrackIndex >= 0 ? ("K" + juce::String(stemTrackIndex + 1)) : "Master";
+    const auto target = dir.getChildFile("NOCTURN_" + stemLabel + "_" + juce::String(juce::Time::currentTimeMillis()) + ".wav");
+    if (saveWavStemToFile(stemTrackIndex, target))
+        return target;
+    return {};
+}
+
+bool NovationNocturnProcessor::saveMidiClipToFile(const juce::File& target)
+{
+    const auto chase = sequencer_.getChaseSettings();
+    const bool ok = ExportGenerator::buildMidiClip(
+        sequencer_.getTracksSnapshot(),
+        sequencer_.getEffectiveBpm(),
+        sequencer_.getSwing(),
+        chase.midiNoteGlobalChannel,
+        chase.midiNotePerLaneChannels,
+        target);
+    if (ok)
+        setMidiNotice("Exported SMF Format 0 MIDI clip: " + target.getFileName());
+    return ok;
+}
+
+bool NovationNocturnProcessor::saveWavStemToFile(int stemTrackIndex, const juce::File& target)
+{
+    const bool ok = ExportGenerator::renderLoopOptimizedWav(
+        drumEngine_,
+        sequencer_.getTracksSnapshot(),
+        sequencer_.getEffectiveBpm(),
+        sequencer_.getSwing(),
+        stemTrackIndex,
+        currentSampleRate_ > 8000.0 ? currentSampleRate_ : 44100.0,
+        target);
+    if (ok)
+        setMidiNotice("Exported 2-pass loop WAV: " + target.getFileName());
+    return ok;
 }
 
 void NovationNocturnProcessor::handleXfaderChange(int value)
@@ -740,7 +1002,7 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
         const juce::ScopedLock sl(noticeLock_);
         detectedMidiInfo_ = "Ch " + juce::String(channelOneBased) + " (" +
                             formatHexByte(protocol::midiCcStatus(channelOneBased)) +
-                            ") · CC " + juce::String(ccNum) + " = " + juce::String(value);
+                            ") | CC " + juce::String(ccNum) + " = " + juce::String(value);
     }
 
     auto chase = sequencer_.getChaseSettings();
@@ -764,15 +1026,50 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
         }
     }
 
+    auto decodeRawDelta = [](int v) -> int
+    {
+        // Two's complement 7-bit (1..63 = +1..+63, 65..127 = -63..-1)
+        if (v == 0 || v == 64) return 0;
+        return (v < 64) ? v : (v - 128);
+    };
+
     // 1. K1-K8 Encoders (CC 64..71 or active DAW profile CC range)
     if (effectiveCc >= protocol::kKnobInBase && effectiveCc < protocol::kKnobInBase + 8)
     {
         const int idx = effectiveCc - protocol::kKnobInBase;
         const auto attr = static_cast<KnobAttribute>(sequencer_.getSelectedAttrIndex());
-        sequencer_.setKnobParam(idx, attr, value);
+        const float fineScale = sequencer_.isShiftActive() ? 0.1f : 1.0f;
+
+        // Hold step + turn K1-K8 sets that step's velocity directly
+        const int held = heldStep_.load();
+        if (held >= 0 && held < 64)
+        {
+            const auto trk = sequencer_.getTrackSnapshot(sequencer_.getSelectedSample());
+            const int curVel = trk.velocities[static_cast<size_t>(held)];
+            const int nextVel = (chase.encoderMode == EncoderMode::Raw)
+                ? juce::jlimit(protocol::kMinVelocity, protocol::kMaxVelocity, curVel + decodeRawDelta(value))
+                : juce::jlimit(protocol::kMinVelocity, protocol::kMaxVelocity, value);
+            sequencer_.setStepVelocity(sequencer_.getSelectedSample(), held, nextVel);
+            sendAndLogMidiOut(protocol::kSpeedDialOut, nextVel, "Hold Step " + juce::String(held + 1) + " Vel", nullptr);
+            return;
+        }
+
+        float nextVal = static_cast<float>(value);
+        int rawDelta = 0;
+        if (chase.encoderMode == EncoderMode::Raw)
+        {
+            rawDelta = decodeRawDelta(value);
+            const float cur = sequencer_.getTrackSnapshot(idx).params.getFloat(attr);
+            nextVal = juce::jlimit(0.0f, 127.0f, cur + static_cast<float>(rawDelta) * fineScale);
+        }
+
+        sequencer_.setKnobParamFloat(idx, attr, nextVal);
+        const int ledVal = protocol::clampMidi7(static_cast<int>(std::round(nextVal)));
         const auto* ctrl = NocturnMappingEngine::findControl(expandedControls_, "knob" + juce::String(idx));
-        pushLog(true, ctrl, "knob" + juce::String(idx), value, 0, ccNum, channelOneBased);
-        sendAndLogMidiOut(protocol::kKnobOutBase + idx, value, "knob" + juce::String(idx) + " LED", ctrl);
+        pushLog(true, ctrl, "knob" + juce::String(idx), ledVal, rawDelta, ccNum, channelOneBased);
+        driverBridge_.sendRingMode(static_cast<uint8_t>(protocol::kKnobOutBase + idx),
+                                   getKnobAttributes()[static_cast<size_t>(attr)].ringMode);
+        sendAndLogMidiOut(protocol::kKnobOutBase + idx, ledVal, "knob" + juce::String(idx) + " LED", ctrl);
         if (chase.autoSelectOnKnobTurn && sequencer_.getSelectedSample() != idx)
         {
             sequencer_.setSelectedSample(idx);
@@ -800,10 +1097,14 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
     if (effectiveCc >= protocol::kButtonInBase && effectiveCc < protocol::kButtonInBase + 16)
     {
         const int localBtn = effectiveCc - protocol::kButtonInBase;
+        const bool isPress = (value >= 64);
+
         if (sequencer_.isShiftActive())
         {
+            if (!isPress) return;
             shiftActionUsed_ = true;
             if (localBtn < 4) handleSelectPage(localBtn);
+            else if (localBtn == protocol::kBankToggleBtn) handleToggleBank(); // SHIFT + B5
             else if (localBtn == 7) handleToggleFollowPlayhead();
             else if (localBtn == 13) handleSetTrackLength(sequencer_.getSelectedSample(), StepLength::Steps16);
             else if (localBtn == 14) handleSetTrackLength(sequencer_.getSelectedSample(), StepLength::Steps32);
@@ -815,6 +1116,14 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
 
         const int activeSample = sequencer_.getSelectedSample();
         const int globalIdx = sequencer_.getActivePage() * 16 + localBtn;
+
+        if (!isPress)
+        {
+            handleStepHoldEnd(globalIdx);
+            return;
+        }
+
+        handleStepHoldStart(globalIdx);
         sequencer_.toggleStep(activeSample, globalIdx);
         const bool isOn = sequencer_.getTrackSnapshot(activeSample).steps[static_cast<size_t>(globalIdx)];
         const int nextLed = isOn ? chase.ledOnValue : 0;
@@ -828,29 +1137,60 @@ void NovationNocturnProcessor::processIncomingMidiCc(int channelOneBased, int cc
     // 4. Speed Dial Encoder (CC 74 or active DAW profile CC)
     if (effectiveCc == protocol::kSpeedDialIn)
     {
-        virtualSpeedDial_ = value;
         const auto* ctrl = NocturnMappingEngine::findControl(expandedControls_, "speedDial");
-        if (sequencer_.isShiftActive())
+        const int rawDelta = (chase.encoderMode == EncoderMode::Raw) ? decodeRawDelta(value) : 0;
+
+        // Direct hardware velocity edit while any step button is held
+        const int held = heldStep_.load();
+        if (held >= 0 && held < 64)
         {
-            shiftActionUsed_ = true;
-            const auto nextLen = dialValToStepLength(value);
-            if (nextLen != sequencer_.getTrackSnapshot(sequencer_.getSelectedSample()).stepLength)
-                handleSetTrackLength(sequencer_.getSelectedSample(), nextLen);
-            pushLog(true, ctrl, "SHIFT speedDial (" + juce::String(static_cast<int>(nextLen)) + "st)", value, 0, ccNum, channelOneBased);
+            const auto trk = sequencer_.getTrackSnapshot(sequencer_.getSelectedSample());
+            const int curVel = trk.velocities[static_cast<size_t>(held)];
+            const int nextVel = (chase.encoderMode == EncoderMode::Raw)
+                ? juce::jlimit(protocol::kMinVelocity, protocol::kMaxVelocity, curVel + rawDelta)
+                : juce::jlimit(protocol::kMinVelocity, protocol::kMaxVelocity, value);
+            sequencer_.setStepVelocity(sequencer_.getSelectedSample(), held, nextVel);
+            pushLog(true, ctrl, "Step " + juce::String(held + 1) + " Vel", nextVel, rawDelta, ccNum, channelOneBased);
+            sendAndLogMidiOut(protocol::kSpeedDialOut, nextVel, "speedDial Vel LED", ctrl);
             return;
         }
 
-        const int attrIdx = juce::jlimit(0, 8, static_cast<int>(std::floor((value / 128.0) * 9.0)));
+        virtualSpeedDial_ = (chase.encoderMode == EncoderMode::Raw)
+            ? protocol::clampMidi7(virtualSpeedDial_ + rawDelta)
+            : value;
+
+        if (sequencer_.isShiftActive())
+        {
+            shiftActionUsed_ = true;
+            const auto nextLen = dialValToStepLength(virtualSpeedDial_);
+            if (nextLen != sequencer_.getTrackSnapshot(sequencer_.getSelectedSample()).stepLength)
+                handleSetTrackLength(sequencer_.getSelectedSample(), nextLen);
+            pushLog(true, ctrl, "SHIFT speedDial (" + juce::String(static_cast<int>(nextLen)) + "st)", virtualSpeedDial_, rawDelta, ccNum, channelOneBased);
+            return;
+        }
+
+        const auto indices = getAttributeIndicesForBank(sequencer_.getActiveBank());
+        if (indices.empty()) return;
+        const int count = static_cast<int>(indices.size());
+        const int pos = (chase.encoderMode == EncoderMode::Raw)
+            ? juce::jlimit(0, count - 1, [&]() {
+                int curPos = 0;
+                for (int i = 0; i < count; ++i)
+                    if (indices[static_cast<size_t>(i)] == sequencer_.getSelectedAttrIndex()) { curPos = i; break; }
+                return curPos + (rawDelta > 0 ? 1 : (rawDelta < 0 ? -1 : 0));
+            }())
+            : juce::jlimit(0, count - 1, static_cast<int>(std::floor((value / 128.0) * count)));
+
+        const int attrIdx = indices[static_cast<size_t>(pos)];
         const bool changed = attrIdx != sequencer_.getSelectedAttrIndex();
         sequencer_.setSelectedAttrIndex(attrIdx);
-        pushLog(true, ctrl, "speedDial", value, 0, ccNum, channelOneBased);
-        const int dialLed = static_cast<int>(std::round((attrIdx / 8.0) * 127.0));
-        sendAndLogMidiOut(protocol::kSpeedDialOut, dialLed, "speedDial LED", ctrl);
+        pushLog(true, ctrl, "speedDial", virtualSpeedDial_, rawDelta, ccNum, channelOneBased);
+        sendAndLogMidiOut(protocol::kSpeedDialOut, computeSpeedDialLedPos(), "speedDial LED", ctrl);
         if (changed) syncHardwareLeds(true);
         return;
     }
 
-    // 5. Speed Dial Push Button (CC 81 or active DAW profile CC) — Quick tap: Play/Stop · Hold: SHIFT
+    // 5. Speed Dial Push Button (CC 81 or active DAW profile CC) - Quick tap: Play/Stop | Double-tap: Bank 1/2 | Hold: SHIFT
     if (effectiveCc == protocol::kSpeedDialButtonIn)
     {
         handleSequencerSpeedDialButton(value >= 64);
@@ -1070,6 +1410,35 @@ void NovationNocturnProcessor::connectPreferredMidi()
     }
 }
 
+void NovationNocturnProcessor::applyTransportBackend(TransportBackend backend)
+{
+    auto chase = sequencer_.getChaseSettings();
+    chase.transportBackend = backend;
+    sequencer_.setChaseSettings(chase);
+    driverBridge_.setTransportBackend(backend);
+
+    if (backend == TransportBackend::Auto || backend == TransportBackend::DirectUsb)
+    {
+        if (driverBridge_.startDirectUsb())
+        {
+            setMidiNotice("Direct USB connected: " + driverBridge_.getActiveTransportName());
+            syncHardwareLeds(true);
+        }
+        else if (backend == TransportBackend::DirectUsb)
+        {
+            setMidiNotice("Nocturn USB device (VID 0x1235 / PID 0x000A) not found yet. Plug in hardware or choose Auto/MIDI.");
+        }
+    }
+    else
+    {
+        driverBridge_.stopDirectUsb();
+        if (backend == TransportBackend::Osc)
+            driverBridge_.connectOsc(protocol::kOscHostIp, protocol::kOscOutPort, protocol::kOscInPort);
+        else
+            connectPreferredMidi();
+    }
+}
+
 void NovationNocturnProcessor::setSyncToHost(bool sync)
 {
     const bool effective = isStandalone() ? false : true;
@@ -1082,7 +1451,7 @@ void NovationNocturnProcessor::handleTogglePlayRequest()
 {
     if (!isStandalone() || sequencer_.isHostSyncActive())
     {
-        setMidiNotice("Always synced to DAW host transport — press Play/Stop in your DAW.");
+        setMidiNotice("Always synced to DAW host transport - press Play/Stop in your DAW.");
         return;
     }
     sequencer_.togglePlay();

@@ -1,4 +1,4 @@
-NOCTURN.sequencer v1.9.0.1 — macOS Installer Archive
+NOCTURN.sequencer v1.0.0 — macOS Installer Archive
 =======================================================
 
 This archive includes separate macOS installers for Apple Silicon and Intel:
@@ -7,7 +7,7 @@ This archive includes separate macOS installers for Apple Silicon and Intel:
   - install_macos_intel.command           (Intel — x86_64)
 
 How to run:
-  1. Unzip NOVATION.sequencer.v1.9.0.1_installer.zip.
+  1. Unzip NOVATION.sequencer.v1.0.0_installer.zip.
   2. Double-click the launcher matching your Mac (or run it in Terminal):
        Apple Silicon:  ./install_macos_apple_silicon.command
        Intel:          ./install_macos_intel.command
@@ -31,6 +31,7 @@ What the installer does:
   - Clears com.apple.quarantine flags and refreshes macOS AudioComponentRegistrar
   - Optionally loads the LaunchAgent (com.doerd.nocturnsequencer) into your user session
 
-IMPORTANT DAW SETUP:
-  Disable Novation Nocturn / autocrap in your DAW's MIDI Input & Output preferences
-  so the plugin can communicate directly with the hardware without port conflicts.
+USB & DAW SETUP:
+  On macOS, NOCTURN.sequencer v1.0.0 includes a built-in zero-daemon IOKit direct USB
+  driver (VID 0x1235 / PID 0x000A). If using the optional autocrap MIDI bridge instead,
+  disable Novation Nocturn / autocrap in your DAW's MIDI Input & Output preferences.

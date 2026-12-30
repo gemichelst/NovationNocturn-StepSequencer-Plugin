@@ -82,7 +82,23 @@ void SequencerEngine::setSelectedSample(int index)
 
 void SequencerEngine::setSelectedAttrIndex(int index)
 {
-    selectedAttrIndex_.store(juce::jlimit(0, 8, index));
+    const int clamped = juce::jlimit(0, kNumKnobAttributes - 1, index);
+    selectedAttrIndex_.store(clamped);
+    activeBank_.store(getKnobAttributes()[static_cast<size_t>(clamped)].bank);
+}
+
+void SequencerEngine::setActiveBank(KnobBank bank)
+{
+    activeBank_.store(bank);
+    const auto indices = getAttributeIndicesForBank(bank);
+    const int cur = selectedAttrIndex_.load();
+    if (!indices.empty() && std::find(indices.begin(), indices.end(), cur) == indices.end())
+        selectedAttrIndex_.store(indices.front());
+}
+
+void SequencerEngine::toggleBank()
+{
+    setActiveBank(activeBank_.load() == KnobBank::Bank1 ? KnobBank::Bank2 : KnobBank::Bank1);
 }
 
 void SequencerEngine::setActivePage(int page)
@@ -118,6 +134,7 @@ void SequencerEngine::setChaseSettings(const LedChaseSettings& s)
     chaseSettings_ = s;
     chaseSettings_.gatePercent = juce::jlimit(15, 95, chaseSettings_.gatePercent);
     chaseSettings_.midiOutChannel = protocol::clampChannel(chaseSettings_.midiOutChannel);
+    chaseSettings_.midiNoteGlobalChannel = protocol::clampChannel(chaseSettings_.midiNoteGlobalChannel);
     chaseSettings_.ledOnValue = (chaseSettings_.ledOnValue == 1) ? 1 : 127;
     chaseSettings_.paceMs = juce::jlimit(0, 8, chaseSettings_.paceMs);
 }
@@ -153,6 +170,27 @@ void SequencerEngine::setKnobParam(int trackIndex, KnobAttribute attr, int value
     if (trackIndex < 0 || trackIndex >= 8) return;
     const juce::ScopedLock sl(lock_);
     tracks_[static_cast<size_t>(trackIndex)].params.set(attr, value);
+}
+
+void SequencerEngine::setKnobParamFloat(int trackIndex, KnobAttribute attr, float value)
+{
+    if (trackIndex < 0 || trackIndex >= 8) return;
+    const juce::ScopedLock sl(lock_);
+    tracks_[static_cast<size_t>(trackIndex)].params.setFloat(attr, value);
+}
+
+void SequencerEngine::setTrackMidiNote(int trackIndex, int midiNote)
+{
+    if (trackIndex < 0 || trackIndex >= 8) return;
+    const juce::ScopedLock sl(lock_);
+    tracks_[static_cast<size_t>(trackIndex)].midiNote = protocol::clampMidi7(midiNote);
+}
+
+void SequencerEngine::setTrackOutputRoute(int trackIndex, OutputRoute route)
+{
+    if (trackIndex < 0 || trackIndex >= 8) return;
+    const juce::ScopedLock sl(lock_);
+    tracks_[static_cast<size_t>(trackIndex)].outputRoute = route;
 }
 
 void SequencerEngine::toggleMute(int trackIndex)
@@ -316,6 +354,8 @@ void SequencerEngine::saveCurrentPattern(const juce::String& name, const juce::S
         entry.tracks[i].steps = tracks_[i].steps;
         entry.tracks[i].velocities = tracks_[i].velocities;
         entry.tracks[i].params = tracks_[i].params;
+        entry.tracks[i].midiNote = tracks_[i].midiNote;
+        entry.tracks[i].outputRoute = tracks_[i].outputRoute;
     }
     savedPatterns_.insert(savedPatterns_.begin(), std::move(entry));
 }
@@ -337,6 +377,8 @@ bool SequencerEngine::loadSavedPattern(const juce::String& id)
             t.steps = st.steps;
             t.velocities = st.velocities;
             t.params = st.params;
+            t.midiNote = protocol::clampMidi7(st.midiNote);
+            t.outputRoute = st.outputRoute;
         }
         const int maxPage = tracks_[static_cast<size_t>(selectedSample_.load())].lengthInt() / 16 - 1;
         if (activePage_.load() > maxPage)
@@ -373,6 +415,8 @@ static juce::var patternToVar(const SavedPattern& pat)
         tobj->setProperty("index", ts.index);
         tobj->setProperty("muted", ts.muted);
         tobj->setProperty("stepLength", static_cast<int>(ts.stepLength));
+        tobj->setProperty("midiNote", ts.midiNote);
+        tobj->setProperty("outputRoute", static_cast<int>(ts.outputRoute));
 
         juce::Array<juce::var> stepsArr, velsArr;
         for (size_t s = 0; s < 64; ++s)
@@ -384,8 +428,8 @@ static juce::var patternToVar(const SavedPattern& pat)
         tobj->setProperty("velocities", velsArr);
 
         auto* pobj = new juce::DynamicObject();
-        for (size_t a = 0; a < 9; ++a)
-            pobj->setProperty(attrs[a].id, ts.params.values[a]);
+        for (size_t a = 0; a < static_cast<size_t>(kNumKnobAttributes); ++a)
+            pobj->setProperty(attrs[a].id, static_cast<double>(ts.params.values[a]));
         tobj->setProperty("params", juce::var(pobj));
         tracksArr.add(juce::var(tobj));
     }
@@ -411,10 +455,13 @@ static bool varToPattern(const juce::var& v, SavedPattern& out)
     const auto& attrs = getKnobAttributes();
     for (int i = 0; i < 8; ++i)
     {
-        out.tracks[static_cast<size_t>(i)].index = i;
-        out.tracks[static_cast<size_t>(i)].stepLength = StepLength::Steps16;
-        out.tracks[static_cast<size_t>(i)].velocities.fill(protocol::kDefaultVelocity);
-        out.tracks[static_cast<size_t>(i)].params = SampleParams{}; // ensures pitch defaults to 64 (0 st) on older saved patterns
+        auto& ts = out.tracks[static_cast<size_t>(i)];
+        ts.index = i;
+        ts.stepLength = StepLength::Steps16;
+        ts.velocities.fill(protocol::kDefaultVelocity);
+        ts.params = SampleParams{}; // ensures pitch=64, pan=64, res=24, drv=0, str=0 on older saved patterns
+        ts.midiNote = 36 + i;
+        ts.outputRoute = OutputRoute::Main;
     }
 
     for (const auto& tv : *tracksArr)
@@ -426,6 +473,10 @@ static bool varToPattern(const juce::var& v, SavedPattern& out)
         ts.index = idx;
         ts.muted = static_cast<bool>(tobj->getProperty("muted"));
         ts.stepLength = normalizeStepLength(static_cast<int>(tobj->getProperty("stepLength")));
+        if (tobj->hasProperty("midiNote"))
+            ts.midiNote = protocol::clampMidi7(static_cast<int>(tobj->getProperty("midiNote")));
+        if (tobj->hasProperty("outputRoute"))
+            ts.outputRoute = static_cast<OutputRoute>(juce::jlimit(0, 2, static_cast<int>(tobj->getProperty("outputRoute"))));
 
         if (const auto* sArr = tobj->getProperty("steps").getArray())
         {
@@ -448,10 +499,10 @@ static bool varToPattern(const juce::var& v, SavedPattern& out)
 
         if (auto* pobj = tobj->getProperty("params").getDynamicObject())
         {
-            for (size_t a = 0; a < 9; ++a)
+            for (size_t a = 0; a < static_cast<size_t>(kNumKnobAttributes); ++a)
             {
                 if (pobj->hasProperty(attrs[a].id))
-                    ts.params.values[a] = protocol::clampMidi7(static_cast<int>(pobj->getProperty(attrs[a].id)));
+                    ts.params.values[a] = juce::jlimit(0.0f, 127.0f, static_cast<float>(static_cast<double>(pobj->getProperty(attrs[a].id))));
             }
         }
     }
@@ -495,6 +546,7 @@ juce::var SequencerEngine::toStateVar() const
     root->setProperty("swing", swing_.load());
     root->setProperty("selectedSample", selectedSample_.load());
     root->setProperty("selectedAttrIndex", selectedAttrIndex_.load());
+    root->setProperty("activeBank", static_cast<int>(activeBank_.load()));
     root->setProperty("activePage", activePage_.load());
     root->setProperty("followPlayhead", followPlayhead_.load());
     root->setProperty("xfaderValue", xfaderValue_.load());
@@ -511,6 +563,11 @@ juce::var SequencerEngine::toStateVar() const
     chase->setProperty("ledOnValue", chaseSettings_.ledOnValue);
     chase->setProperty("paceMs", chaseSettings_.paceMs);
     chase->setProperty("beatRingPulse", chaseSettings_.beatRingPulse);
+    chase->setProperty("encoderMode", static_cast<int>(chaseSettings_.encoderMode));
+    chase->setProperty("transportBackend", static_cast<int>(chaseSettings_.transportBackend));
+    chase->setProperty("midiNoteOutEnabled", chaseSettings_.midiNoteOutEnabled);
+    chase->setProperty("midiNotePerLaneChannels", chaseSettings_.midiNotePerLaneChannels);
+    chase->setProperty("midiNoteGlobalChannel", chaseSettings_.midiNoteGlobalChannel);
     root->setProperty("chaseSettings", juce::var(chase));
 
     SavedPattern current;
@@ -526,6 +583,8 @@ juce::var SequencerEngine::toStateVar() const
         current.tracks[i].steps = tracks_[i].steps;
         current.tracks[i].velocities = tracks_[i].velocities;
         current.tracks[i].params = tracks_[i].params;
+        current.tracks[i].midiNote = tracks_[i].midiNote;
+        current.tracks[i].outputRoute = tracks_[i].outputRoute;
     }
     root->setProperty("activePattern", patternToVar(current));
 
@@ -545,7 +604,14 @@ void SequencerEngine::fromStateVar(const juce::var& v)
     if (root->hasProperty("bpm")) bpm_.store(juce::jlimit(60, 200, static_cast<int>(root->getProperty("bpm"))));
     if (root->hasProperty("swing")) swing_.store(juce::jlimit(0, 65, static_cast<int>(root->getProperty("swing"))));
     if (root->hasProperty("selectedSample")) selectedSample_.store(juce::jlimit(0, 7, static_cast<int>(root->getProperty("selectedSample"))));
-    if (root->hasProperty("selectedAttrIndex")) selectedAttrIndex_.store(juce::jlimit(0, 8, static_cast<int>(root->getProperty("selectedAttrIndex"))));
+    if (root->hasProperty("selectedAttrIndex"))
+    {
+        const int idx = juce::jlimit(0, kNumKnobAttributes - 1, static_cast<int>(root->getProperty("selectedAttrIndex")));
+        selectedAttrIndex_.store(idx);
+        activeBank_.store(getKnobAttributes()[static_cast<size_t>(idx)].bank);
+    }
+    if (root->hasProperty("activeBank"))
+        activeBank_.store(static_cast<int>(root->getProperty("activeBank")) == 2 ? KnobBank::Bank2 : KnobBank::Bank1);
     if (root->hasProperty("activePage")) activePage_.store(juce::jlimit(0, 3, static_cast<int>(root->getProperty("activePage"))));
     if (root->hasProperty("followPlayhead")) followPlayhead_.store(static_cast<bool>(root->getProperty("followPlayhead")));
     if (root->hasProperty("xfaderValue")) xfaderValue_.store(protocol::clampMidi8(static_cast<int>(root->getProperty("xfaderValue"))));
@@ -564,6 +630,16 @@ void SequencerEngine::fromStateVar(const juce::var& v)
         chaseSettings_.ledOnValue = static_cast<int>(chase->getProperty("ledOnValue")) == 1 ? 1 : 127;
         chaseSettings_.paceMs = juce::jlimit(0, 8, static_cast<int>(chase->getProperty("paceMs")));
         chaseSettings_.beatRingPulse = static_cast<bool>(chase->getProperty("beatRingPulse"));
+        if (chase->hasProperty("encoderMode"))
+            chaseSettings_.encoderMode = static_cast<EncoderMode>(juce::jlimit(0, 1, static_cast<int>(chase->getProperty("encoderMode"))));
+        if (chase->hasProperty("transportBackend"))
+            chaseSettings_.transportBackend = static_cast<TransportBackend>(juce::jlimit(0, 3, static_cast<int>(chase->getProperty("transportBackend"))));
+        if (chase->hasProperty("midiNoteOutEnabled"))
+            chaseSettings_.midiNoteOutEnabled = static_cast<bool>(chase->getProperty("midiNoteOutEnabled"));
+        if (chase->hasProperty("midiNotePerLaneChannels"))
+            chaseSettings_.midiNotePerLaneChannels = static_cast<bool>(chase->getProperty("midiNotePerLaneChannels"));
+        if (chase->hasProperty("midiNoteGlobalChannel"))
+            chaseSettings_.midiNoteGlobalChannel = protocol::clampChannel(static_cast<int>(chase->getProperty("midiNoteGlobalChannel")));
     }
 
     SavedPattern active;
@@ -576,6 +652,8 @@ void SequencerEngine::fromStateVar(const juce::var& v)
             tracks_[i].steps = active.tracks[i].steps;
             tracks_[i].velocities = active.tracks[i].velocities;
             tracks_[i].params = active.tracks[i].params;
+            tracks_[i].midiNote = protocol::clampMidi7(active.tracks[i].midiNote);
+            tracks_[i].outputRoute = active.tracks[i].outputRoute;
         }
     }
 

@@ -6,6 +6,8 @@ import {
   DEFAULT_LED_CHASE_SETTINGS,
   DEFAULT_STEP_VELOCITY,
   KNOB_ATTRIBUTES,
+  KNOB_ATTRIBUTES_BANK1,
+  KNOB_ATTRIBUTES_BANK2,
   MAX_STEPS,
   NOCTURN_MIDI,
   PATTERN_PRESETS,
@@ -24,7 +26,9 @@ import type {
 import type {
   CrossfaderTarget,
   KnobAttribute,
+  KnobBank,
   LedChaseSettings,
+  OutputRoute,
   SampleTrack,
   SavedPattern,
   StepLength,
@@ -46,7 +50,7 @@ import { AboutModal } from './components/AboutModal';
 
 type TabKey = 'sequencer' | 'controller' | 'config' | 'daemon' | 'help';
 
-const APP_VERSION = '1.9.0.1';
+const APP_VERSION = '1.0.0';
 const SAVED_PATTERNS_KEY = 'nocturn_saved_patterns_v1';
 const CHASE_SETTINGS_KEY = 'nocturn_led_chase_v2';
 const MAX_LOGS = 48;
@@ -54,6 +58,24 @@ const MAX_LOGS = 48;
 function nowTimeLabel(): string {
   const d = new Date();
   return d.toLocaleTimeString('en-GB', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+}
+
+function hydrateTrackParams(raw?: Partial<Record<KnobAttribute, number>>) {
+  return {
+    volume: typeof raw?.volume === 'number' ? raw.volume : 112,
+    pitch: typeof raw?.pitch === 'number' ? raw.pitch : 64,
+    attack: typeof raw?.attack === 'number' ? raw.attack : 0,
+    decay: typeof raw?.decay === 'number' ? raw.decay : 44,
+    sustain: typeof raw?.sustain === 'number' ? raw.sustain : 0,
+    release: typeof raw?.release === 'number' ? raw.release : 28,
+    filter: typeof raw?.filter === 'number' ? raw.filter : 118,
+    reverb: typeof raw?.reverb === 'number' ? raw.reverb : 6,
+    delay: typeof raw?.delay === 'number' ? raw.delay : 0,
+    pan: typeof raw?.pan === 'number' ? raw.pan : 64,
+    resonance: typeof raw?.resonance === 'number' ? raw.resonance : 24,
+    drive: typeof raw?.drive === 'number' ? raw.drive : 0,
+    startOffset: typeof raw?.startOffset === 'number' ? raw.startOffset : 0,
+  };
 }
 
 function loadSavedPatterns(): SavedPattern[] {
@@ -66,12 +88,11 @@ function loadSavedPatterns(): SavedPattern[] {
       ...pat,
       projectTitle: typeof pat.projectTitle === 'string' ? pat.projectTitle : '',
       tracks: Array.isArray(pat.tracks)
-        ? pat.tracks.map((t) => ({
+        ? pat.tracks.map((t, idx) => ({
             ...t,
-            params: {
-              ...t.params,
-              pitch: typeof t.params?.pitch === 'number' ? t.params.pitch : 64,
-            },
+            midiNote: typeof t.midiNote === 'number' ? Math.max(0, Math.min(127, Math.round(t.midiNote))) : 36 + (t.index ?? idx),
+            outputRoute: t.outputRoute === 'aux' || t.outputRoute === 'both' ? t.outputRoute : 'main',
+            params: hydrateTrackParams(t.params),
           }))
         : [],
     }));
@@ -123,6 +144,25 @@ function loadChaseSettings(): LedChaseSettings {
         typeof parsed.beatRingPulse === 'boolean'
           ? parsed.beatRingPulse
           : DEFAULT_LED_CHASE_SETTINGS.beatRingPulse,
+      encoderMode: parsed.encoderMode === 'accumulate' ? 'accumulate' : 'raw',
+      transportBackend:
+        parsed.transportBackend === 'directUsb' ||
+        parsed.transportBackend === 'autocrapMidi' ||
+        parsed.transportBackend === 'osc'
+          ? parsed.transportBackend
+          : 'auto',
+      midiNoteOutEnabled:
+        typeof parsed.midiNoteOutEnabled === 'boolean'
+          ? parsed.midiNoteOutEnabled
+          : DEFAULT_LED_CHASE_SETTINGS.midiNoteOutEnabled,
+      midiNotePerLaneChannels:
+        typeof parsed.midiNotePerLaneChannels === 'boolean'
+          ? parsed.midiNotePerLaneChannels
+          : DEFAULT_LED_CHASE_SETTINGS.midiNotePerLaneChannels,
+      midiNoteGlobalChannel:
+        typeof parsed.midiNoteGlobalChannel === 'number'
+          ? Math.max(1, Math.min(16, Math.round(parsed.midiNoteGlobalChannel)))
+          : DEFAULT_LED_CHASE_SETTINGS.midiNoteGlobalChannel,
     };
   } catch {
     return { ...DEFAULT_LED_CHASE_SETTINGS };
@@ -149,6 +189,8 @@ export const App: React.FC = () => {
   const [activePage, setActivePage] = useState<number>(0); // 0..3
   const [followPlayhead, setFollowPlayhead] = useState<boolean>(true);
   const [shiftActive, setShiftActive] = useState<boolean>(false);
+  const [activeBank, setActiveBank] = useState<KnobBank>(1);
+  const [heldStep, setHeldStep] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentStep, setCurrentStep] = useState<number>(-1); // global 0..63
   const [sweepStep, setSweepStep] = useState<number>(-1);
@@ -198,8 +240,14 @@ export const App: React.FC = () => {
   const activePageRef = useRef(activePage);
   const followPlayheadRef = useRef(followPlayhead);
   const shiftActiveRef = useRef(shiftActive);
+  const activeBankRef = useRef<KnobBank>(activeBank);
+  const heldStepRef = useRef<number | null>(null);
+  const heldStepUsedDialRef = useRef<boolean>(false);
   const shiftPressTimeRef = useRef<number>(0);
   const shiftActionUsedRef = useRef<boolean>(false);
+  const lastCc81TapMsRef = useRef<number>(0);
+  const pendingPlayToggleTimerRef = useRef<number | null>(null);
+  const noteOffTimersRef = useRef<number[]>([]);
   const bpmRef = useRef(bpm);
   const swingRef = useRef(swing);
   const isPlayingRef = useRef(isPlaying);
@@ -235,6 +283,9 @@ export const App: React.FC = () => {
   useEffect(() => {
     shiftActiveRef.current = shiftActive;
   }, [shiftActive]);
+  useEffect(() => {
+    activeBankRef.current = activeBank;
+  }, [activeBank]);
   useEffect(() => {
     bpmRef.current = bpm;
     drumEngine.setBpm(bpm);
@@ -288,6 +339,9 @@ export const App: React.FC = () => {
       if (dialRestoreTimerRef.current !== null) window.clearTimeout(dialRestoreTimerRef.current);
       if (sweepTimerRef.current !== null) window.clearTimeout(sweepTimerRef.current);
       if (logFlushTimerRef.current !== null) window.clearTimeout(logFlushTimerRef.current);
+      if (pendingPlayToggleTimerRef.current !== null) window.clearTimeout(pendingPlayToggleTimerRef.current);
+      for (const id of noteOffTimersRef.current) window.clearTimeout(id);
+      noteOffTimersRef.current = [];
     };
   }, [clearLedQueue]);
 
@@ -334,6 +388,33 @@ export const App: React.FC = () => {
       // Device may have disconnected
     }
   }, []);
+
+  const sendMidiNote = useCallback(
+    (note: number, velocity: number, channelOneBased: number, durationMs = 110) => {
+      const outId = selectedOutputIdRef.current;
+      if (!outId) return;
+      const out = midiOutputsRef.current.find((o) => o.id === outId);
+      if (!out) return;
+      const chIdx = Math.max(0, Math.min(15, Math.round(channelOneBased) - 1));
+      const n = Math.max(0, Math.min(127, Math.round(note)));
+      const v = Math.max(1, Math.min(127, Math.round(velocity)));
+      try {
+        out.send([0x90 | chIdx, n, v]);
+        const offId = window.setTimeout(() => {
+          try {
+            out.send([0x80 | chIdx, n, 0]);
+          } catch {
+            // Device may have disconnected
+          }
+          noteOffTimersRef.current = noteOffTimersRef.current.filter((id) => id !== offId);
+        }, durationMs);
+        noteOffTimersRef.current.push(offId);
+      } catch {
+        // Ignore MIDI note out failure
+      }
+    },
+    []
+  );
 
   const pushLog = useCallback(
     (
@@ -440,6 +521,10 @@ export const App: React.FC = () => {
       if (isShift) {
         // Light active page (B1..B4)
         messages.push([NOCTURN_MIDI.buttonOutBase + page, ledOnValue]);
+        // Light Bank 2 indicator on B5 when Bank 2 is active
+        if (activeBankRef.current === 2) {
+          messages.push([NOCTURN_MIDI.buttonOutBase + 4, ledOnValue]);
+        }
         // Light Follow indicator (B8)
         if (followPlayheadRef.current) {
           messages.push([NOCTURN_MIDI.buttonOutBase + 7, ledOnValue]);
@@ -456,14 +541,21 @@ export const App: React.FC = () => {
             messages.push([NOCTURN_MIDI.buttonOutBase + s, ledOnValue]);
           }
         }
-        // Update Speed Dial LED ring to active attribute
-        const dialLed = Math.round((attrIdx / (KNOB_ATTRIBUTES.length - 1)) * 127);
-        messages.push([NOCTURN_MIDI.speedDialOut, dialLed]);
+        // Update Speed Dial LED ring to active attribute within current bank (or held step velocity)
+        if (heldStepRef.current !== null) {
+          const vel = track.velocities[heldStepRef.current] ?? DEFAULT_STEP_VELOCITY;
+          messages.push([NOCTURN_MIDI.speedDialOut, vel]);
+        } else {
+          const bankAttrs = activeBankRef.current === 2 ? KNOB_ATTRIBUTES_BANK2 : KNOB_ATTRIBUTES_BANK1;
+          const posInBank = Math.max(0, bankAttrs.findIndex((a) => a.key === attr.key));
+          const dialLed = bankAttrs.length > 1 ? Math.round((posInBank / (bankAttrs.length - 1)) * 127) : 0;
+          messages.push([NOCTURN_MIDI.speedDialOut, dialLed]);
+        }
       }
 
       // Always keep K1-K8 rings synced to current attribute
       for (let k = 0; k < 8; k++) {
-        messages.push([NOCTURN_MIDI.knobOutBase + k, allTracks[k].params[attr.key]]);
+        messages.push([NOCTURN_MIDI.knobOutBase + k, Math.round(allTracks[k].params[attr.key])]);
       }
 
       if (paceMs <= 0) {
@@ -539,15 +631,19 @@ export const App: React.FC = () => {
 
     const scheduleStep = (stepIdx: number, noteTimeSec: number, stepDurSec: number) => {
       const allTracks = tracksRef.current;
-      // 1. Trigger each track modulo its own stepLength (16, 32, or 64)
+      // 1. Trigger each track modulo its own stepLength (16, 32, or 64) + Live MIDI Note Out
+      const chaseNow = chaseSettingsRef.current;
       for (const track of allTracks) {
         const localIdx = stepIdx % track.stepLength;
         if (!track.muted && track.steps[localIdx]) {
-          drumEngine.triggerAt(
-            track,
-            noteTimeSec,
-            track.velocities[localIdx] ?? DEFAULT_STEP_VELOCITY
-          );
+          const vel = track.velocities[localIdx] ?? DEFAULT_STEP_VELOCITY;
+          drumEngine.triggerAt(track, noteTimeSec, vel);
+          if (chaseNow.midiNoteOutEnabled && selectedOutputIdRef.current) {
+            const outCh = chaseNow.midiNotePerLaneChannels
+              ? (track.index % 16) + 1
+              : chaseNow.midiNoteGlobalChannel;
+            sendMidiNote(track.midiNote, vel, outCh, Math.max(40, Math.round(stepDurSec * 650)));
+          }
         }
       }
 
@@ -695,7 +791,7 @@ export const App: React.FC = () => {
         dialRestoreTimerRef.current = null;
       }
     };
-  }, [isPlaying, sendMidiCc, syncHardwareLeds]);
+  }, [isPlaying, sendMidiCc, sendMidiNote, syncHardwareLeds]);
 
   // Spacebar transport shortcut
   useEffect(() => {
@@ -925,9 +1021,95 @@ export const App: React.FC = () => {
     []
   );
 
+  const handleToggleBank = useCallback(() => {
+    const nextBank: KnobBank = activeBankRef.current === 1 ? 2 : 1;
+    activeBankRef.current = nextBank;
+    setActiveBank(nextBank);
+    const targetList = nextBank === 2 ? KNOB_ATTRIBUTES_BANK2 : KNOB_ATTRIBUTES_BANK1;
+    const nextIdx = KNOB_ATTRIBUTES.findIndex((a) => a.key === targetList[0].key);
+    if (nextIdx >= 0) {
+      selectedAttrIndexRef.current = nextIdx;
+      setSelectedAttrIndex(nextIdx);
+      syncHardwareLeds(selectedSampleRef.current, nextIdx, tracksRef.current, true);
+    }
+    setMidiNotice(`Speed Dial switched to Bank ${nextBank} (${targetList.map((a) => a.shortLabel).join(' / ')}).`);
+  }, [syncHardwareLeds]);
+
+  const handleSelectBank = useCallback(
+    (bank: KnobBank) => {
+      if (activeBankRef.current === bank) return;
+      activeBankRef.current = bank;
+      setActiveBank(bank);
+      const targetList = bank === 2 ? KNOB_ATTRIBUTES_BANK2 : KNOB_ATTRIBUTES_BANK1;
+      const nextIdx = KNOB_ATTRIBUTES.findIndex((a) => a.key === targetList[0].key);
+      if (nextIdx >= 0) {
+        selectedAttrIndexRef.current = nextIdx;
+        setSelectedAttrIndex(nextIdx);
+        syncHardwareLeds(selectedSampleRef.current, nextIdx, tracksRef.current, true);
+      }
+    },
+    [syncHardwareLeds]
+  );
+
+  const handleStepHoldStart = useCallback(
+    (globalStepIdx: number) => {
+      heldStepRef.current = globalStepIdx;
+      heldStepUsedDialRef.current = false;
+      setHeldStep(globalStepIdx);
+      const trk = tracksRef.current[selectedSampleRef.current];
+      const vel = trk?.velocities[globalStepIdx] ?? DEFAULT_STEP_VELOCITY;
+      sendMidiCc(NOCTURN_MIDI.speedDialOut, vel, chaseSettingsRef.current.midiOutChannel);
+    },
+    [sendMidiCc]
+  );
+
+  const handleStepHoldEnd = useCallback((): boolean => {
+    const usedDial = heldStepUsedDialRef.current;
+    heldStepRef.current = null;
+    heldStepUsedDialRef.current = false;
+    setHeldStep(null);
+    const bankAttrs = activeBankRef.current === 2 ? KNOB_ATTRIBUTES_BANK2 : KNOB_ATTRIBUTES_BANK1;
+    const attrKey = KNOB_ATTRIBUTES[selectedAttrIndexRef.current].key;
+    const pos = Math.max(0, bankAttrs.findIndex((a) => a.key === attrKey));
+    const dialLed = bankAttrs.length > 1 ? Math.round((pos / (bankAttrs.length - 1)) * 127) : 0;
+    sendMidiCc(NOCTURN_MIDI.speedDialOut, dialLed, chaseSettingsRef.current.midiOutChannel);
+    return usedDial;
+  }, [sendMidiCc]);
+
+  const handleSetTrackMidiNote = useCallback((trackIndex: number, note: number) => {
+    const clamped = Math.max(0, Math.min(127, Math.round(note)));
+    const nextTracks = tracksRef.current.map((t) =>
+      t.index === trackIndex ? { ...t, midiNote: clamped } : t
+    );
+    tracksRef.current = nextTracks;
+    setTracks(nextTracks);
+  }, []);
+
+  const handleSetTrackOutputRoute = useCallback((trackIndex: number, route: OutputRoute) => {
+    const nextTracks = tracksRef.current.map((t) =>
+      t.index === trackIndex ? { ...t, outputRoute: route } : t
+    );
+    tracksRef.current = nextTracks;
+    setTracks(nextTracks);
+  }, []);
+
   const handleKnobParamChange = useCallback(
-    (trackIndex: number, attr: KnobAttribute, value: number, delta: number) => {
-      const clamped = Math.max(0, Math.min(127, value));
+    (trackIndex: number, attr: KnobAttribute, value: number, delta: number, fine = false) => {
+      // Direct Velocity Edit: if a step button is held, turning an encoder sets its velocity
+      if (heldStepRef.current !== null) {
+        const sIdx = heldStepRef.current;
+        heldStepUsedDialRef.current = true;
+        const currVel = tracksRef.current[selectedSampleRef.current]?.velocities[sIdx] ?? DEFAULT_STEP_VELOCITY;
+        const stepDelta = fine ? delta * 0.25 : delta;
+        const nextVel = Math.max(12, Math.min(127, Math.round(currVel + stepDelta)));
+        handleVelocityChange(selectedSampleRef.current, sIdx, nextVel);
+        sendMidiCc(NOCTURN_MIDI.speedDialOut, nextVel, chaseSettingsRef.current.midiOutChannel);
+        return;
+      }
+
+      const clamped = fine
+        ? Math.round(Math.max(0, Math.min(127, value)) * 10) / 10
+        : Math.round(Math.max(0, Math.min(127, value)));
       const updatedTracks = tracksRef.current.map((track) =>
         track.index === trackIndex
           ? { ...track, params: { ...track.params, [attr]: clamped } }
@@ -937,13 +1119,13 @@ export const App: React.FC = () => {
       setTracks(updatedTracks);
 
       const ctrl = findControl(`knob${trackIndex}`);
-      sendMidiCc(NOCTURN_MIDI.knobOutBase + trackIndex, clamped);
-      pushLog('IN', ctrl, `knob${trackIndex}`, clamped, delta);
+      sendMidiCc(NOCTURN_MIDI.knobOutBase + trackIndex, Math.round(clamped));
+      pushLog('IN', ctrl, fine ? `knob${trackIndex} (FINE)` : `knob${trackIndex}`, clamped, delta);
       pushLog(
         'OUT',
         ctrl,
         `knob${trackIndex} LED`,
-        clamped,
+        Math.round(clamped),
         undefined,
         NOCTURN_MIDI.knobOutBase + trackIndex,
         chaseSettingsRef.current.midiOutChannel
@@ -966,7 +1148,7 @@ export const App: React.FC = () => {
         syncHardwareLeds(trackIndex, selectedAttrIndexRef.current, updatedTracks, true, clampedPage);
       }
     },
-    [findControl, pushLog, sendMidiCc, syncHardwareLeds]
+    [findControl, handleVelocityChange, pushLog, sendMidiCc, syncHardwareLeds]
   );
 
   const handleSequencerXfader = useCallback(
@@ -1041,6 +1223,8 @@ export const App: React.FC = () => {
           steps: [...t.steps],
           velocities: [...t.velocities],
           params: { ...t.params },
+          midiNote: t.midiNote,
+          outputRoute: t.outputRoute,
         })),
       };
       setSavedPatterns((prev) => [entry, ...prev]);
@@ -1072,11 +1256,9 @@ export const App: React.FC = () => {
           stepLength: len,
           steps: steps64,
           velocities: vels64,
-          params: {
-            ...track.params,
-            ...saved.params,
-            pitch: typeof saved.params?.pitch === 'number' ? saved.params.pitch : 64,
-          },
+          params: hydrateTrackParams(saved.params),
+          midiNote: typeof saved.midiNote === 'number' ? saved.midiNote : track.midiNote,
+          outputRoute: saved.outputRoute === 'aux' || saved.outputRoute === 'both' ? saved.outputRoute : track.outputRoute,
         };
       });
       tracksRef.current = nextTracks;
@@ -1103,17 +1285,16 @@ export const App: React.FC = () => {
         setMidiNotice('Invalid pattern bank file: expected a JSON array of patterns.');
         return;
       }
-      const valid = (parsed.filter(
+      const valid: SavedPattern[] = (parsed.filter(
         (item) => item && typeof item.name === 'string' && Array.isArray(item.tracks)
       ) as SavedPattern[]).map((pat) => ({
         ...pat,
         projectTitle: typeof pat.projectTitle === 'string' ? pat.projectTitle : '',
-        tracks: pat.tracks.map((t) => ({
+        tracks: pat.tracks.map((t, idx) => ({
           ...t,
-          params: {
-            ...t.params,
-            pitch: typeof t.params?.pitch === 'number' ? t.params.pitch : 64,
-          },
+          midiNote: typeof t.midiNote === 'number' ? t.midiNote : 36 + (t.index ?? idx),
+          outputRoute: (t.outputRoute === 'aux' || t.outputRoute === 'both' ? t.outputRoute : 'main') as OutputRoute,
+          params: hydrateTrackParams(t.params),
         })),
       }));
       if (valid.length === 0) {
@@ -1176,21 +1357,47 @@ export const App: React.FC = () => {
             setSelectedOutputId(matchingOut.id);
           }
 
-          // 1. K1-K8 Encoders (CC 64..71)
+          // 1. K1-K8 Encoders (CC 64..71) — supports RAW relative deltas (+0.1x SHIFT fine-tune) & Accumulate
           if (num >= NOCTURN_MIDI.knobInBase && num < NOCTURN_MIDI.knobInBase + 8) {
             const idx = num - NOCTURN_MIDI.knobInBase;
             const attr = KNOB_ATTRIBUTES[selectedAttrIndexRef.current].key;
+            const isRaw = chaseSettingsRef.current.encoderMode === 'raw';
+            const rawDelta = val === 0 ? 0 : val < 64 ? val : val - 128;
+
+            // Direct hardware velocity edit while holding any step button B1-B16
+            if (heldStepRef.current !== null) {
+              const sIdx = heldStepRef.current;
+              heldStepUsedDialRef.current = true;
+              const curVel = tracksRef.current[selectedSampleRef.current]?.velocities[sIdx] ?? DEFAULT_STEP_VELOCITY;
+              const nextVel = isRaw
+                ? Math.max(12, Math.min(127, Math.round(curVel + rawDelta)))
+                : Math.max(12, Math.min(127, val));
+              handleVelocityChange(selectedSampleRef.current, sIdx, nextVel);
+              sendMidiCc(NOCTURN_MIDI.speedDialOut, nextVel, chaseSettingsRef.current.midiOutChannel);
+              pushLog('IN', findControl(`knob${idx}`), `VEL step${sIdx + 1}`, nextVel, isRaw ? rawDelta : undefined, num, inCh);
+              return;
+            }
+
+            const prevVal = tracksRef.current[idx]?.params[attr] ?? 0;
+            const isFine = shiftActiveRef.current;
+            const scaledDelta = isFine ? rawDelta * 0.1 : rawDelta;
+            const nextVal = isRaw
+              ? isFine
+                ? Math.round(Math.max(0, Math.min(127, prevVal + scaledDelta)) * 10) / 10
+                : Math.round(Math.max(0, Math.min(127, prevVal + rawDelta)))
+              : val;
+
             const updatedTracks = tracksRef.current.map((track) =>
               track.index === idx
-                ? { ...track, params: { ...track.params, [attr]: val } }
+                ? { ...track, params: { ...track.params, [attr]: nextVal } }
                 : track
             );
             tracksRef.current = updatedTracks;
             setTracks(updatedTracks);
 
             const ctrl = findControl(`knob${idx}`);
-            pushLog('IN', ctrl, `knob${idx}`, val, undefined, num, inCh);
-            sendAndLogMidiOut(NOCTURN_MIDI.knobOutBase + idx, val, `knob${idx} LED`, ctrl);
+            pushLog('IN', ctrl, isFine ? `knob${idx} (FINE)` : `knob${idx}`, nextVal, isRaw ? rawDelta : undefined, num, inCh);
+            sendAndLogMidiOut(NOCTURN_MIDI.knobOutBase + idx, Math.round(nextVal), `knob${idx} LED`, ctrl);
 
             if (
               chaseSettingsRef.current.autoSelectOnKnobTurn &&
@@ -1229,14 +1436,17 @@ export const App: React.FC = () => {
             return;
           }
 
-          // 3. 16 Buttons B1-B16 (CC 112..127) — SHIFT overlay or toggle step on current page
+          // 3. 16 Buttons B1-B16 (CC 112..127) — SHIFT overlay (incl. B5 Bank toggle) or Step toggle / Hold+Turn Velocity
           if (num >= NOCTURN_MIDI.buttonInBase && num < NOCTURN_MIDI.buttonInBase + 16) {
             const localBtn = num - NOCTURN_MIDI.buttonInBase;
 
             if (shiftActiveRef.current) {
+              if (val < 64) return;
               shiftActionUsedRef.current = true;
               if (localBtn < 4) {
                 handleSelectPage(localBtn);
+              } else if (localBtn === 4) {
+                handleToggleBank();
               } else if (localBtn === 7) {
                 handleToggleFollowPlayhead();
               } else if (localBtn === 13) {
@@ -1253,8 +1463,18 @@ export const App: React.FC = () => {
             const activeSample = selectedSampleRef.current;
             const globalIdx = activePageRef.current * 16 + localBtn;
             const ctrl = findControl(`button${localBtn}`);
-            let nextLed = 0;
 
+            if (val >= 64) {
+              handleStepHoldStart(globalIdx);
+              return;
+            }
+            const usedVelEdit = handleStepHoldEnd();
+            if (usedVelEdit) {
+              pushLog('IN', ctrl, `step${globalIdx + 1} vel set`, val, undefined, num, inCh);
+              return;
+            }
+
+            let nextLed = 0;
             const updatedTracks = tracksRef.current.map((track) => {
               if (track.index !== activeSample || globalIdx >= track.stepLength) return track;
               const nextSteps = [...track.steps];
@@ -1275,10 +1495,24 @@ export const App: React.FC = () => {
             return;
           }
 
-          // 4. Speed Dial Encoder (CC 74) — In SHIFT mode: 16 / 32 / 64 steps; normal: 9 attributes
+          // 4. Speed Dial Encoder (CC 74) — Hold Step: Velocity · SHIFT: 16/32/64 · Normal: Bank 1/2 attrs
           if (num === NOCTURN_MIDI.speedDialIn) {
             setSpeedDialValue(val);
             const ctrl = findControl('speedDial');
+            const isRaw = chaseSettingsRef.current.encoderMode === 'raw';
+            const rawDelta = val === 0 ? 0 : val < 64 ? val : val - 128;
+
+            if (heldStepRef.current !== null) {
+              const sIdx = heldStepRef.current;
+              heldStepUsedDialRef.current = true;
+              const curVel = tracksRef.current[selectedSampleRef.current]?.velocities[sIdx] ?? DEFAULT_STEP_VELOCITY;
+              const nextVel = isRaw
+                ? Math.max(12, Math.min(127, Math.round(curVel + rawDelta * 2)))
+                : Math.max(12, Math.min(127, val));
+              handleVelocityChange(selectedSampleRef.current, sIdx, nextVel);
+              sendAndLogMidiOut(NOCTURN_MIDI.speedDialOut, nextVel, `step${sIdx + 1} VEL`, ctrl);
+              return;
+            }
 
             if (shiftActiveRef.current) {
               shiftActionUsedRef.current = true;
@@ -1290,23 +1524,28 @@ export const App: React.FC = () => {
               return;
             }
 
-            const attrIdx = Math.min(
-              KNOB_ATTRIBUTES.length - 1,
-              Math.floor((val / 128) * KNOB_ATTRIBUTES.length)
+            const bankAttrs = activeBankRef.current === 2 ? KNOB_ATTRIBUTES_BANK2 : KNOB_ATTRIBUTES_BANK1;
+            const currentPos = Math.max(
+              0,
+              bankAttrs.findIndex((a) => a.key === KNOB_ATTRIBUTES[selectedAttrIndexRef.current].key)
             );
-            const changed = attrIdx !== selectedAttrIndexRef.current;
-            selectedAttrIndexRef.current = attrIdx;
-            setSelectedAttrIndex(attrIdx);
-            pushLog('IN', ctrl, 'speedDial', val, undefined, num, inCh);
-            const dialLed = Math.round((attrIdx / (KNOB_ATTRIBUTES.length - 1)) * 127);
+            const posInBank = isRaw
+              ? Math.max(0, Math.min(bankAttrs.length - 1, currentPos + (rawDelta > 0 ? 1 : rawDelta < 0 ? -1 : 0)))
+              : Math.min(bankAttrs.length - 1, Math.floor((val / 128) * bankAttrs.length));
+            const globalAttrIdx = KNOB_ATTRIBUTES.findIndex((a) => a.key === bankAttrs[posInBank].key);
+            const changed = globalAttrIdx !== selectedAttrIndexRef.current;
+            selectedAttrIndexRef.current = globalAttrIdx;
+            setSelectedAttrIndex(globalAttrIdx);
+            pushLog('IN', ctrl, 'speedDial', val, isRaw ? rawDelta : undefined, num, inCh);
+            const dialLed = bankAttrs.length > 1 ? Math.round((posInBank / (bankAttrs.length - 1)) * 127) : 0;
             sendAndLogMidiOut(NOCTURN_MIDI.speedDialOut, dialLed, 'speedDial LED', ctrl);
             if (changed) {
-              syncHardwareLeds(selectedSampleRef.current, attrIdx, tracksRef.current, true);
+              syncHardwareLeds(selectedSampleRef.current, globalAttrIdx, tracksRef.current, true);
             }
             return;
           }
 
-          // 5. Speed Dial Push Button (CC 81) — Quick Tap: Play/Stop · Hold: SHIFT
+          // 5. Speed Dial Push Button (CC 81) — Tap: Play/Stop · Double-Tap (<350ms): Toggle Bank 1/2 · Hold: SHIFT
           if (num === NOCTURN_MIDI.speedDialButtonIn) {
             const pressed = val >= 64;
             setSpeedDialButton(pressed);
@@ -1324,7 +1563,8 @@ export const App: React.FC = () => {
                 true
               );
             } else {
-              const heldMs = Date.now() - shiftPressTimeRef.current;
+              const nowMs = Date.now();
+              const heldMs = nowMs - shiftPressTimeRef.current;
               const usedShift = shiftActionUsedRef.current;
               shiftActiveRef.current = false;
               setShiftActive(false);
@@ -1337,8 +1577,22 @@ export const App: React.FC = () => {
                 false
               );
               if (heldMs < 260 && !usedShift) {
-                drumEngine.unlock();
-                setIsPlaying((prev) => !prev);
+                if (nowMs - lastCc81TapMsRef.current < 350) {
+                  // Double-tap CC 81 -> toggle Bank 1 / Bank 2
+                  lastCc81TapMsRef.current = 0;
+                  if (pendingPlayToggleTimerRef.current !== null) {
+                    window.clearTimeout(pendingPlayToggleTimerRef.current);
+                    pendingPlayToggleTimerRef.current = null;
+                  }
+                  handleToggleBank();
+                } else {
+                  lastCc81TapMsRef.current = nowMs;
+                  pendingPlayToggleTimerRef.current = window.setTimeout(() => {
+                    pendingPlayToggleTimerRef.current = null;
+                    drumEngine.unlock();
+                    setIsPlaying((prev) => !prev);
+                  }, 280);
+                }
               }
             }
             pushLog('IN', findControl('speedDialButton'), 'speedDialButton', val, undefined, num, inCh);
@@ -1439,6 +1693,15 @@ export const App: React.FC = () => {
       setSpeedDialValue(nextVal);
       const ctrl = findControl('speedDial');
 
+      if (heldStepRef.current !== null) {
+        const sIdx = heldStepRef.current;
+        heldStepUsedDialRef.current = true;
+        const clampedVel = Math.max(12, Math.min(127, Math.round(nextVal)));
+        handleVelocityChange(selectedSampleRef.current, sIdx, clampedVel);
+        sendAndLogMidiOut(NOCTURN_MIDI.speedDialOut, clampedVel, `step${sIdx + 1} VEL`, ctrl);
+        return;
+      }
+
       if (shiftActiveRef.current) {
         const nextLen = dialValToLength(nextVal);
         if (nextLen !== tracksRef.current[selectedSampleRef.current]?.stepLength) {
@@ -1447,21 +1710,23 @@ export const App: React.FC = () => {
         return;
       }
 
-      const nextIdx = Math.min(
-        KNOB_ATTRIBUTES.length - 1,
-        Math.max(0, Math.round((nextVal / 127) * (KNOB_ATTRIBUTES.length - 1)))
+      const bankAttrs = activeBankRef.current === 2 ? KNOB_ATTRIBUTES_BANK2 : KNOB_ATTRIBUTES_BANK1;
+      const posInBank = Math.min(
+        bankAttrs.length - 1,
+        Math.max(0, Math.round((nextVal / 127) * (bankAttrs.length - 1)))
       );
+      const nextIdx = KNOB_ATTRIBUTES.findIndex((a) => a.key === bankAttrs[posInBank].key);
       pushLog('IN', ctrl, 'speedDial', nextVal, delta);
-      const dialLed = Math.round((nextIdx / (KNOB_ATTRIBUTES.length - 1)) * 127);
+      const dialLed = bankAttrs.length > 1 ? Math.round((posInBank / (bankAttrs.length - 1)) * 127) : 0;
       sendAndLogMidiOut(NOCTURN_MIDI.speedDialOut, dialLed, 'speedDial LED', ctrl);
 
-      if (nextIdx !== selectedAttrIndexRef.current) {
+      if (nextIdx >= 0 && nextIdx !== selectedAttrIndexRef.current) {
         selectedAttrIndexRef.current = nextIdx;
         setSelectedAttrIndex(nextIdx);
         syncHardwareLeds(selectedSampleRef.current, nextIdx, tracksRef.current, true);
       }
     },
-    [findControl, handleSetTrackLength, pushLog, sendAndLogMidiOut, syncHardwareLeds]
+    [findControl, handleSetTrackLength, handleVelocityChange, pushLog, sendAndLogMidiOut, syncHardwareLeds]
   );
 
   const handleSequencerSpeedDialButton = useCallback(
@@ -1481,7 +1746,8 @@ export const App: React.FC = () => {
           true
         );
       } else {
-        const heldMs = Date.now() - shiftPressTimeRef.current;
+        const nowMs = Date.now();
+        const heldMs = nowMs - shiftPressTimeRef.current;
         const usedShift = shiftActionUsedRef.current;
         shiftActiveRef.current = false;
         setShiftActive(false);
@@ -1494,23 +1760,41 @@ export const App: React.FC = () => {
           false
         );
         if (heldMs < 260 && !usedShift) {
-          handleTogglePlay();
+          if (nowMs - lastCc81TapMsRef.current < 350) {
+            lastCc81TapMsRef.current = 0;
+            if (pendingPlayToggleTimerRef.current !== null) {
+              window.clearTimeout(pendingPlayToggleTimerRef.current);
+              pendingPlayToggleTimerRef.current = null;
+            }
+            handleToggleBank();
+          } else {
+            lastCc81TapMsRef.current = nowMs;
+            pendingPlayToggleTimerRef.current = window.setTimeout(() => {
+              pendingPlayToggleTimerRef.current = null;
+              handleTogglePlay();
+            }, 280);
+          }
         }
       }
       pushLog('IN', findControl('speedDialButton'), 'speedDialButton', pressed ? 127 : 0);
     },
-    [findControl, handleTogglePlay, pushLog, syncHardwareLeds]
+    [findControl, handleToggleBank, handleTogglePlay, pushLog, syncHardwareLeds]
   );
 
   const handleSelectAttrIndex = useCallback(
     (idx: number) => {
       selectedAttrIndexRef.current = idx;
       setSelectedAttrIndex(idx);
+      const nextBank = KNOB_ATTRIBUTES[idx]?.bank ?? 1;
+      activeBankRef.current = nextBank;
+      setActiveBank(nextBank);
       if (shiftActiveRef.current) {
         shiftActiveRef.current = false;
         setShiftActive(false);
       }
-      const dialLed = Math.round((idx / (KNOB_ATTRIBUTES.length - 1)) * 127);
+      const bankAttrs = nextBank === 2 ? KNOB_ATTRIBUTES_BANK2 : KNOB_ATTRIBUTES_BANK1;
+      const posInBank = Math.max(0, bankAttrs.findIndex((a) => a.key === KNOB_ATTRIBUTES[idx].key));
+      const dialLed = bankAttrs.length > 1 ? Math.round((posInBank / (bankAttrs.length - 1)) * 127) : 0;
       sendAndLogMidiOut(
         NOCTURN_MIDI.speedDialOut,
         dialLed,
@@ -1746,6 +2030,8 @@ export const App: React.FC = () => {
               tracks={tracks}
               selectedSample={selectedSample}
               selectedAttrIndex={selectedAttrIndex}
+              activeBank={activeBank}
+              heldStep={heldStep}
               activePage={activePage}
               followPlayhead={followPlayhead}
               shiftActive={shiftActive}
@@ -1766,6 +2052,12 @@ export const App: React.FC = () => {
               onTogglePlay={handleTogglePlay}
               onSelectSample={handleSelectSample}
               onSelectAttrIndex={handleSelectAttrIndex}
+              onSelectBank={handleSelectBank}
+              onToggleBank={handleToggleBank}
+              onStepHoldStart={handleStepHoldStart}
+              onStepHoldEnd={handleStepHoldEnd}
+              onSetTrackMidiNote={handleSetTrackMidiNote}
+              onSetTrackOutputRoute={handleSetTrackOutputRoute}
               onSelectPage={handleSelectPage}
               onSetTrackLength={handleSetTrackLength}
               onSetAllTracksLength={handleSetAllTracksLength}
@@ -1796,6 +2088,7 @@ export const App: React.FC = () => {
               onSpeedDialTouch={handleSpeedDialTouch}
               onSpeedDialButton={handleSequencerSpeedDialButton}
               onAuditionSample={handleAuditionSample}
+              onNotice={setMidiNotice}
             />
             <SignalMonitor
               logs={logs}

@@ -38,6 +38,13 @@ constexpr int kDefaultVelocity = 96;
 constexpr int kMinVelocity     = 12;
 constexpr int kMaxVelocity     = 127;
 constexpr int kShiftTapMaxMs   = 260;
+constexpr int kDoubleTapBankMs = 350;
+constexpr int kBankToggleBtn   = 4;    // SHIFT + B5 toggles Bank 1 / Bank 2
+
+// Nocturn USB LED Ring Mode prefixes (EP 0x02 direct USB)
+constexpr uint8_t kUsbRingModeMinMax     = 0x00; // fill left-to-right (VOL/FLT/etc.)
+constexpr uint8_t kUsbRingModeCenterZero = 0x20; // bipolar center-zero (PCH/PAN)
+constexpr uint8_t kUsbRingModeSingleDot  = 0x30; // single dot (stepped Speed Dial)
 
 // Default OSC UDP ports matching nocturn-osc.json / nocturn-osc-raw.json
 constexpr const char* kOscHostIp   = "127.0.0.1";

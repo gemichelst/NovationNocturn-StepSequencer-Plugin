@@ -325,7 +325,7 @@ const std::array<NocturnMappingEngine::DawProfileMeta, 2>& NocturnMappingEngine:
             "MASCHINE",
             "nocturn-maschine.json",
             1,
-            "Ch 1 (0xB0)  ·  Knobs CC 14-21  ·  Pads Note 36-51 (C1-D#2)  ·  Dial CC 1  ·  Xfader CC 7",
+            "Ch 1 (0xB0)  |  Knobs CC 14-21  |  Pads Note 36-51 (C1-D#2)  |  Dial CC 1  |  Xfader CC 7",
             "Configured for NI Maschine MIDI Mode & Macro Learn: Ch 1 macros (CC 14-21), touch (CC 22-29), 16 group pads (Notes 36-51), Speed Dial CC 1, Push CC 64, Xfader CC 7."
         },
         {
@@ -333,7 +333,7 @@ const std::array<NocturnMappingEngine::DawProfileMeta, 2>& NocturnMappingEngine:
             "BITWIG",
             "nocturn-bitwig.json",
             1,
-            "Ch 1 Remote CC 20-27  ·  Ch 10 Pads Note 36-51 (C1-D#2)  ·  Dial CC 74  ·  Xfader CC 11",
+            "Ch 1 Remote CC 20-27  |  Ch 10 Pads Note 36-51 (C1-D#2)  |  Dial CC 74  |  Xfader CC 11",
             "Configured for Bitwig Studio Remote Controls & Drum Machine: Ch 1 Remote knobs (CC 20-27), touch (CC 102-109), Ch 10 drum pads (Notes 36-51), Speed Dial CC 74, Push CC 81, Xfader CC 11."
         }
     }};

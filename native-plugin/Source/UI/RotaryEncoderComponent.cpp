@@ -13,8 +13,13 @@ RotaryEncoderComponent::RotaryEncoderComponent(Size size, Accent accent)
 
 void RotaryEncoderComponent::setValue(int v)
 {
-    const int clamped = juce::jlimit(0, 127, v);
-    if (value_ != clamped)
+    setValueFloat(static_cast<float>(juce::jlimit(0, 127, v)));
+}
+
+void RotaryEncoderComponent::setValueFloat(float v)
+{
+    const float clamped = juce::jlimit(0.0f, 127.0f, v);
+    if (std::abs(value_ - clamped) > 0.005f)
     {
         value_ = clamped;
         repaint();
@@ -52,6 +57,15 @@ void RotaryEncoderComponent::setAccent(Accent accent)
     }
 }
 
+void RotaryEncoderComponent::setRingMode(LedRingMode mode)
+{
+    if (ringMode_ != mode)
+    {
+        ringMode_ = mode;
+        repaint();
+    }
+}
+
 void RotaryEncoderComponent::paint(juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
@@ -66,15 +80,34 @@ void RotaryEncoderComponent::paint(juce::Graphics& g)
     const juce::Colour activeCol = (accent_ == Accent::Cyan) ? theme::kCyan400 : theme::kAmber500;
     const juce::Colour indCol    = (accent_ == Accent::Cyan) ? theme::kCyan300 : theme::kAmber400;
 
-    // 11-LED Collar Ring (-135 to +135 deg)
+    // 11-LED Collar Ring (-135 to +135 deg) respecting LedRingMode
+    const int centerIdx = kLedCount / 2; // 5
+    const int dotIdx = juce::jlimit(0, kLedCount - 1, static_cast<int>(std::round((value_ / 127.0f) * (kLedCount - 1))));
     const int activeLeds = static_cast<int>(std::round((value_ / 127.0f) * kLedCount));
+
     for (int i = 0; i < kLedCount; ++i)
     {
         const float deg = -135.0f + (static_cast<float>(i) / static_cast<float>(kLedCount - 1)) * 270.0f - 90.0f;
         const float rad = juce::degreesToRadians(deg);
         const float lx = cx + ledRadius * std::cos(rad);
         const float ly = cy + ledRadius * std::sin(rad);
-        const bool isOn = (i < activeLeds) || (value_ > 0 && i == 0);
+
+        bool isOn = false;
+        if (ringMode_ == LedRingMode::CenterZero)
+        {
+            if (dotIdx == centerIdx) isOn = (i == centerIdx);
+            else if (dotIdx > centerIdx) isOn = (i >= centerIdx && i <= dotIdx);
+            else isOn = (i <= centerIdx && i >= dotIdx);
+        }
+        else if (ringMode_ == LedRingMode::SingleDot)
+        {
+            isOn = (i == dotIdx);
+        }
+        else
+        {
+            isOn = (i < activeLeds) || (value_ > 0.0f && i == 0);
+        }
+
         g.setColour(isOn ? activeCol : theme::kZinc800);
         g.fillEllipse(lx - ledDotR, ly - ledDotR, ledDotR * 2.0f, ledDotR * 2.0f);
     }
@@ -108,7 +141,7 @@ void RotaryEncoderComponent::paint(juce::Graphics& g)
     // Numeric value readout in center
     g.setColour(isLg ? theme::kZinc100 : theme::kZinc300);
     g.setFont(theme::monoFont(isLg ? 12.0f : 10.0f, isLg));
-    g.drawText(juce::String(value_), knobRect.toNearestInt(), juce::Justification::centred, false);
+    g.drawText(juce::String(static_cast<int>(std::round(value_))), knobRect.toNearestInt(), juce::Justification::centred, false);
 
     // Labels underneath
     float textY = cy + dim * 0.5f + 2.0f;
@@ -154,14 +187,16 @@ void RotaryEncoderComponent::mouseDown(const juce::MouseEvent& e)
 void RotaryEncoderComponent::mouseDrag(const juce::MouseEvent& e)
 {
     if (!dragging_) return;
-    const int dy = dragStartY_ - e.y;
-    const int next = juce::jlimit(0, 127, static_cast<int>(std::round(dragStartVal_ + dy * 0.85)));
-    if (next != lastSentVal_)
+    const float sens = e.mods.isShiftDown() ? 0.085f : 0.85f; // 0.1x precision while holding SHIFT
+    const float dy = static_cast<float>(dragStartY_ - e.y);
+    const float next = juce::jlimit(0.0f, 127.0f, dragStartVal_ + dy * sens);
+    if (std::abs(next - lastSentVal_) >= (e.mods.isShiftDown() ? 0.05f : 0.5f))
     {
-        const int delta = next - lastSentVal_;
+        const float delta = next - lastSentVal_;
         lastSentVal_ = next;
         value_ = next;
-        if (onChange) onChange(next, delta);
+        if (onFloatChange) onFloatChange(next, delta);
+        else if (onChange) onChange(static_cast<int>(std::round(next)), static_cast<int>(std::round(delta)));
         repaint();
     }
 }
@@ -176,26 +211,29 @@ void RotaryEncoderComponent::mouseUp(const juce::MouseEvent&)
 
 void RotaryEncoderComponent::mouseDoubleClick(const juce::MouseEvent&)
 {
-    if (value_ != defaultValue_)
+    if (std::abs(value_ - defaultValue_) > 0.01f)
     {
-        const int delta = defaultValue_ - value_;
+        const float delta = defaultValue_ - value_;
         value_ = defaultValue_;
-        if (onChange) onChange(defaultValue_, delta);
+        if (onFloatChange) onFloatChange(defaultValue_, delta);
+        else if (onChange) onChange(static_cast<int>(std::round(defaultValue_)), static_cast<int>(std::round(delta)));
         repaint();
     }
 }
 
 void RotaryEncoderComponent::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    const int step = e.mods.isShiftDown() ? 1 : 3;
-    const int delta = wheel.deltaY >= 0.0f ? step : -step;
-    const int next = juce::jlimit(0, 127, value_ + delta);
-    if (next != value_)
+    const float step = e.mods.isShiftDown() ? 0.3f : 3.0f; // 0.1x fine wheel while holding SHIFT
+    const float delta = wheel.deltaY >= 0.0f ? step : -step;
+    const float next = juce::jlimit(0.0f, 127.0f, value_ + delta);
+    if (std::abs(next - value_) > 0.005f)
     {
         value_ = next;
-        if (onChange) onChange(next, delta);
+        if (onFloatChange) onFloatChange(next, delta);
+        else if (onChange) onChange(static_cast<int>(std::round(next)), static_cast<int>(std::round(delta)));
         repaint();
     }
 }
 
 } // namespace nocturn
+

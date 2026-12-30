@@ -56,15 +56,20 @@ public:
     void sendOscMessage(const juce::String& addr, float value);
     bool isOscConnected() const noexcept { return oscConnected_; }
 
-    // Optional direct USB driver (libusb-1.0)
+    // Direct USB driver (built-in macOS IOKit on Apple, optional libusb-1.0 elsewhere)
     bool isUsbDriverCompiled() const noexcept;
+    bool isUsingIoKit() const noexcept;
     bool isUsbDeviceConnected() const noexcept { return usbConnected_.load(); }
+    juce::String getActiveTransportName() const;
+    void setTransportBackend(TransportBackend backend);
+    TransportBackend getTransportBackend() const noexcept { return backend_.load(); }
     bool startDirectUsb(uint16_t vid = protocol::kVendorId,
                         uint16_t pid = protocol::kProductId,
                         uint8_t inEp = protocol::kInEndpoint,
                         uint8_t outEp = protocol::kOutEndpoint);
     void stopDirectUsb();
     void sendRawUsbPacket(uint8_t ctrlNum, uint8_t value);
+    void sendRingMode(uint8_t ctrlNum, LedRingMode mode);
 
 private:
     // juce::MidiInputCallback
@@ -99,12 +104,15 @@ private:
     juce::OSCReceiver oscReceiver_;
     bool              oscConnected_ = false;
 
-    // Direct USB (optional libusb-1.0)
-    std::atomic<bool> usbRunning_   { false };
-    std::atomic<bool> usbConnected_ { false };
-    std::thread       usbThread_;
-    void*             usbHandle_    = nullptr;
-    uint8_t           usbOutEp_     = protocol::kOutEndpoint;
+    // Direct USB (IOKit on macOS / optional libusb-1.0 elsewhere)
+    std::atomic<TransportBackend> backend_      { TransportBackend::Auto };
+    std::atomic<bool>             usbRunning_   { false };
+    std::atomic<bool>             usbConnected_ { false };
+    std::thread                   usbThread_;
+    void*                         usbHandle_    = nullptr; // libusb_device_handle* or IOUSBInterfaceInterface**
+    uint8_t                       usbInPipe_    = 1;
+    uint8_t                       usbOutPipe_   = 2;
+    uint8_t                       usbOutEp_     = protocol::kOutEndpoint;
 
     MidiCcCallback onMidiCc_;
     OscCallback    onOsc_;

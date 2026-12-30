@@ -37,6 +37,20 @@ public:
     // Render stereo output buffer (adds/writes into buffer)
     void process(juce::AudioBuffer<float>& outputBuffer, int numSamples);
 
+    // Multi-output rendering: Main stereo (0-1), optional 8 stereo aux buses (trackIdx*2 + 2..3), optional FX return stereo (18..19)
+    void processMultiOut(juce::AudioBuffer<float>& mainBus,
+                         std::array<juce::AudioBuffer<float>*, 8> auxBuses,
+                         juce::AudioBuffer<float>* fxReturnBus,
+                         int numSamples);
+
+    // Render 2 full passes offline (warms up reverb/delay in pass 1, extracts pass 2 seamless loop)
+    bool renderOfflineLoop(const std::array<SampleTrack, 8>& tracks,
+                           double bpm,
+                           int swingPct,
+                           int stemTrackIndex, // -1 = Master mix, 0..7 = individual stem
+                           double sampleRate,
+                           juce::AudioBuffer<float>& outLoop);
+
 private:
     struct Biquad
     {
@@ -73,6 +87,12 @@ private:
         int            totalSamples = 0;
 
         float  volGain = 0.8f;
+        float  panL = 0.7071f;
+        float  panR = 0.7071f;
+        float  driveAmt = 0.0f;    // 0..1 soft-clip saturation (MIDI 0..63)
+        float  crushAmt = 0.0f;    // 0..1 bitcrush / s&h (MIDI 64..127)
+        float  crushHold = 0.0f;
+        int    crushCounter = 0;
         float  reverbSend = 0.0f;
         float  delaySend = 0.0f;
         double atkSec = 0.001;
@@ -80,6 +100,7 @@ private:
         float  susLvl = 0.0001f;
         double relSec = 0.1;
         double pitchRatio = 1.0;
+        OutputRoute outputRoute = OutputRoute::Main;
 
         double phase1 = 0.0;
         double phase2 = 0.0;

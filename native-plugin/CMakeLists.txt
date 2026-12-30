@@ -12,7 +12,7 @@ if(CMAKE_HOST_APPLE AND NOT CMAKE_TOOLCHAIN_FILE)
     endif()
 endif()
 
-project(NovationNocturnAutocrap VERSION 1.9.0.1 LANGUAGES C CXX)
+project(NovationNocturnAutocrap VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -115,6 +115,8 @@ target_sources(NovationNocturnAutocrap PRIVATE
     Source/Sequencer/PatternPresets.h
     Source/Sequencer/SequencerEngine.h
     Source/Sequencer/SequencerEngine.cpp
+    Source/Sequencer/ExportGenerator.h
+    Source/Sequencer/ExportGenerator.cpp
 
     Source/DSP/DrumEngine.h
     Source/DSP/DrumEngine.cpp
@@ -142,13 +144,20 @@ target_sources(NovationNocturnAutocrap PRIVATE
 
 target_include_directories(NovationNocturnAutocrap PRIVATE Source)
 
+set(NOCTURN_HAS_IOKIT 0)
+if(APPLE)
+    set(NOCTURN_HAS_IOKIT 1)
+    message(STATUS "Built-in macOS IOKit direct USB driver ENABLED (universal arm64 + x86_64, zero external libusb required)")
+endif()
+
 target_compile_definitions(NovationNocturnAutocrap PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
-    NOCTURN_APP_VERSION="1.9.0.1"
+    NOCTURN_APP_VERSION="1.0.0"
     NOCTURN_HAS_LIBUSB=${NOCTURN_HAS_LIBUSB}
+    NOCTURN_HAS_IOKIT=${NOCTURN_HAS_IOKIT}
 )
 
 target_link_libraries(NovationNocturnAutocrap
@@ -165,6 +174,13 @@ target_link_libraries(NovationNocturnAutocrap
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+if(APPLE)
+    target_link_libraries(NovationNocturnAutocrap PRIVATE
+        "-framework IOKit"
+        "-framework CoreFoundation"
+    )
+endif()
 
 if(NOCTURN_HAS_LIBUSB)
     target_include_directories(NovationNocturnAutocrap SYSTEM PRIVATE ${LIBUSB_INCLUDE_DIRS})

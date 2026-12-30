@@ -2,7 +2,7 @@
 #include "Theme.h"
 
 #ifndef NOCTURN_APP_VERSION
-#define NOCTURN_APP_VERSION "1.9.0.1"
+#define NOCTURN_APP_VERSION "1.0.0"
 #endif
 
 namespace nocturn
@@ -144,7 +144,7 @@ void AboutModalComponent::paint(juce::Graphics& g)
     g.setColour(theme::kZinc400);
     g.setFont(theme::uiFont(11.5f));
     g.drawFittedText(
-        "Developer & creator of NOCTURN.sequencer — hardware step sequencer, MIDI/OSC mapping workbench, and LaunchDaemon tooling for the Novation Nocturn.",
+        "Developer & creator of NOCTURN.sequencer - hardware step sequencer, MIDI/OSC mapping workbench, and LaunchDaemon tooling for the Novation Nocturn.",
         bioX, static_cast<int>(y + 102), bioW, 42, juce::Justification::topLeft, 3);
 
     // Link Card helper
@@ -234,7 +234,7 @@ void AboutModalComponent::paint(juce::Graphics& g)
     g.drawHorizontalLine(static_cast<int>(dialogRect_.getBottom() - 56.0f), x + 24.0f, x + w - 24.0f);
     g.setColour(theme::kZinc500);
     g.setFont(theme::monoFont(10.5f));
-    g.drawText("NOCTURN.sequencer · v" NOCTURN_APP_VERSION,
+    g.drawText("NOCTURN.sequencer | v" NOCTURN_APP_VERSION,
                static_cast<int>(x + 24.0f), static_cast<int>(dialogRect_.getBottom() - 44.0f),
                260, 28, juce::Justification::centredLeft, false);
 }

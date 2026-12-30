@@ -217,18 +217,22 @@ void DrumEngine::clearCustomSample(int trackIndex)
 
 void DrumEngine::trigger(const SampleTrack& track, int sampleOffset, int stepVelocity)
 {
-    const int vol     = track.params.get(KnobAttribute::Volume);
-    const int pitch   = track.params.get(KnobAttribute::Pitch);
-    const int attack  = track.params.get(KnobAttribute::Attack);
-    const int decay   = track.params.get(KnobAttribute::Decay);
-    const int sustain = track.params.get(KnobAttribute::Sustain);
-    const int release = track.params.get(KnobAttribute::Release);
-    const int filter  = track.params.get(KnobAttribute::Filter);
-    const int reverb  = track.params.get(KnobAttribute::Reverb);
-    const int delay   = track.params.get(KnobAttribute::Delay);
+    const float vol     = track.params.getFloat(KnobAttribute::Volume);
+    const float pitch   = track.params.getFloat(KnobAttribute::Pitch);
+    const float attack  = track.params.getFloat(KnobAttribute::Attack);
+    const float decay   = track.params.getFloat(KnobAttribute::Decay);
+    const float sustain = track.params.getFloat(KnobAttribute::Sustain);
+    const float release = track.params.getFloat(KnobAttribute::Release);
+    const float filter  = track.params.getFloat(KnobAttribute::Filter);
+    const float reverb  = track.params.getFloat(KnobAttribute::Reverb);
+    const float delay   = track.params.getFloat(KnobAttribute::Delay);
+    const float panVal  = track.params.getFloat(KnobAttribute::Pan);
+    const float resVal  = track.params.getFloat(KnobAttribute::Resonance);
+    const float drvVal  = track.params.getFloat(KnobAttribute::Drive);
+    const float strVal  = track.params.getFloat(KnobAttribute::StartOffset);
 
     const float velNorm = juce::jlimit(0.08f, 1.0f, static_cast<float>(stepVelocity) / 127.0f);
-    const float volGain = std::min(1.1f, (static_cast<float>(vol) / 127.0f) * 0.9f * velNorm);
+    const float volGain = std::min(1.1f, (vol / 127.0f) * 0.9f * velNorm);
     if (volGain <= 0.001f) return;
 
     // Pick free voice or steal oldest voice
@@ -248,23 +252,45 @@ void DrumEngine::trigger(const SampleTrack& track, int sampleOffset, int stepVel
     v.active = true;
     v.trackIndex = track.index;
     v.kind = track.voiceKind;
+    v.outputRoute = track.outputRoute;
     v.delaySamples = std::max(0, sampleOffset);
     v.ageSamples = 0;
 
     v.atkSec = midiToSeconds(attack, 1.0, 500.0);
     v.decSec = midiToSeconds(decay, 15.0, 1500.0);
-    v.susLvl = std::max(0.0001f, (static_cast<float>(sustain) / 127.0f) * 0.85f);
+    v.susLvl = std::max(0.0001f, (sustain / 127.0f) * 0.85f);
     v.relSec = midiToSeconds(release, 15.0, 2000.0);
     v.volGain = volGain;
-    v.reverbSend = (static_cast<float>(reverb) / 127.0f) * 0.85f;
-    v.delaySend = (static_cast<float>(delay) / 127.0f) * 0.75f;
+
+    // Equal-power stereo pan from midiToPan (-1..+1)
+    const double pan = midiToPan(panVal);
+    const double panAngle = (pan + 1.0) * 0.25 * 3.14159265358979323846;
+    v.panL = static_cast<float>(std::cos(panAngle));
+    v.panR = static_cast<float>(std::sin(panAngle));
+
+    // Drive (0..63 soft-clip saturation) and lo-fi bitcrush / sample-rate reduction (64..127)
+    if (drvVal <= 63.0f)
+    {
+        v.driveAmt = drvVal / 63.0f;
+        v.crushAmt = 0.0f;
+    }
+    else
+    {
+        v.driveAmt = 1.0f;
+        v.crushAmt = juce::jlimit(0.0f, 1.0f, (drvVal - 63.0f) / 64.0f);
+    }
+    v.crushHold = 0.0f;
+    v.crushCounter = 0;
+
+    v.reverbSend = (reverb / 127.0f) * 0.85f;
+    v.delaySend = (delay / 127.0f) * 0.75f;
     v.pitchRatio = midiToPitchRatio(pitch);
 
     v.phase1 = v.phase2 = v.phase3 = 0.0;
     v.noisePos = 0;
 
     const double cutoff = midiToCutoffHz(filter);
-    const double q = filter < 110 ? 2.0 : 0.7;
+    const double q = midiToResonanceQ(resVal);
     v.voiceLp.setLowpass(sampleRate_, cutoff, q);
     v.voiceLp.reset();
     v.auxHp.reset();
@@ -304,21 +330,39 @@ void DrumEngine::trigger(const SampleTrack& track, int sampleOffset, int stepVel
             custom = customSamples_[static_cast<size_t>(track.index)];
     }
 
+    const double startPct = midiToStartOffset(strVal); // 0..0.90
     v.customSample = custom;
-    v.sampleCursor = 0.0;
+    v.sampleCursor = custom ? (startPct * static_cast<double>(std::max(1, custom->buffer.getNumSamples() - 1))) : 0.0;
     v.sampleStep = custom ? ((custom->sampleRate / sampleRate_) * pr) : 1.0;
+
+    // For synth voices, apply start offset to initial transient age skip
+    if (!custom && startPct > 0.001)
+    {
+        const double maxSynthSkip = std::min(0.18, (v.decSec + v.relSec) * 0.45);
+        v.ageSamples = static_cast<int>(startPct * maxSynthSkip * sampleRate_);
+    }
 
     double totalSec = v.atkSec + v.decSec + v.relSec + 0.05;
     if (custom)
     {
-        const double customDur = (static_cast<double>(custom->buffer.getNumSamples()) / std::max(1.0, custom->sampleRate))
+        const double customDur = (static_cast<double>(custom->buffer.getNumSamples()) * (1.0 - startPct)
+                                  / std::max(1.0, custom->sampleRate))
                                  / std::max(0.25, pr);
         totalSec = std::max(totalSec, customDur + 0.05);
     }
-    v.totalSamples = static_cast<int>(totalSec * sampleRate_);
+    v.totalSamples = v.ageSamples + static_cast<int>(totalSec * sampleRate_);
 }
 
 void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
+{
+    std::array<juce::AudioBuffer<float>*, 8> noAux {};
+    processMultiOut(outputBuffer, noAux, nullptr, numSamples);
+}
+
+void DrumEngine::processMultiOut(juce::AudioBuffer<float>& mainBus,
+                                 std::array<juce::AudioBuffer<float>*, 8> auxBuses,
+                                 juce::AudioBuffer<float>* fxReturnBus,
+                                 int numSamples)
 {
     if (!dspPrepared_ || numSamples <= 0) return;
 
@@ -340,12 +384,28 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
     float* dlyL = dlyBus_.getWritePointer(0);
     float* dlyR = dlyBus_.getWritePointer(1);
 
+    const bool hasAnyAux = std::any_of(auxBuses.begin(), auxBuses.end(), [](const juce::AudioBuffer<float>* b) { return b != nullptr; });
     const float invSr = 1.0f / static_cast<float>(sampleRate_);
     const size_t noiseLen = noiseBuffer_.size();
 
     for (auto& v : voices_)
     {
         if (!v.active) continue;
+
+        juce::AudioBuffer<float>* auxBuf = (v.trackIndex >= 0 && v.trackIndex < 8)
+            ? auxBuses[static_cast<size_t>(v.trackIndex)]
+            : nullptr;
+        const bool routeToAux = (auxBuf != nullptr) && (v.outputRoute == OutputRoute::Aux || v.outputRoute == OutputRoute::Both);
+        const bool routeToMain = !hasAnyAux || auxBuf == nullptr || (v.outputRoute == OutputRoute::Main || v.outputRoute == OutputRoute::Both);
+
+        float* auxL = routeToAux && auxBuf->getNumChannels() >= 1 ? auxBuf->getWritePointer(0) : nullptr;
+        float* auxR = routeToAux && auxBuf->getNumChannels() >= 2 ? auxBuf->getWritePointer(1) : auxL;
+
+        // Precompute drive gain & bitcrush parameters for this voice
+        const float driveGain = 1.0f + v.driveAmt * 5.0f;
+        const float driveNorm = (v.driveAmt > 0.001f) ? (1.0f / std::tanh(driveGain)) : 1.0f;
+        const int crushHoldSamples = (v.crushAmt > 0.001f) ? (1 + static_cast<int>(v.crushAmt * 22.0f)) : 1;
+        const float crushLevels = (v.crushAmt > 0.001f) ? std::pow(2.0f, 12.0f - v.crushAmt * 9.0f) : 0.0f;
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -369,7 +429,7 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
             {
                 const auto& buf = v.customSample->buffer;
                 const int idx0 = static_cast<int>(v.sampleCursor);
-                if (idx0 < buf.getNumSamples() - 1)
+                if (idx0 >= 0 && idx0 < buf.getNumSamples() - 1)
                 {
                     const float frac = static_cast<float>(v.sampleCursor - idx0);
                     const float* s0 = buf.getReadPointer(0);
@@ -476,21 +536,47 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
                 }
             }
 
+            // Analog soft-clip drive (0..63)
+            if (v.driveAmt > 0.001f)
+                sampleL = std::tanh(sampleL * driveGain) * driveNorm;
+
+            // Lo-fi sample-rate reduction + bitcrush (64..127)
+            if (v.crushAmt > 0.001f)
+            {
+                if (v.crushCounter <= 0)
+                {
+                    v.crushHold = std::round(sampleL * crushLevels) / crushLevels;
+                    v.crushCounter = crushHoldSamples;
+                }
+                --v.crushCounter;
+                sampleL = v.crushHold;
+            }
+
             const float filtered = v.voiceLp.process(sampleL) * env;
-            dryL[i] += filtered;
-            dryR[i] += filtered;
+            const float outL = filtered * v.panL;
+            const float outR = filtered * v.panR;
+
+            if (routeToMain)
+            {
+                dryL[i] += outL;
+                dryR[i] += outR;
+            }
+            if (auxL != nullptr)
+            {
+                auxL[i] += outL;
+                if (auxR != nullptr && auxR != auxL)
+                    auxR[i] += outR;
+            }
 
             if (v.reverbSend > 0.001f)
             {
-                const float r = filtered * v.reverbSend;
-                revL[i] += r;
-                revR[i] += r;
+                revL[i] += outL * v.reverbSend;
+                revR[i] += outR * v.reverbSend;
             }
             if (v.delaySend > 0.001f)
             {
-                const float d = filtered * v.delaySend;
-                dlyL[i] += d;
-                dlyR[i] += d;
+                dlyL[i] += outL * v.delaySend;
+                dlyR[i] += outR * v.delaySend;
             }
 
             ++v.ageSamples;
@@ -507,6 +593,9 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
 
     // Delay send -> dotted-8th feedback delay with 3200Hz LP in feedback path
     const int dlyLen = static_cast<int>(delayLineL_.size());
+    float* fxOutL = (fxReturnBus != nullptr && fxReturnBus->getNumChannels() >= 1) ? fxReturnBus->getWritePointer(0) : nullptr;
+    float* fxOutR = (fxReturnBus != nullptr && fxReturnBus->getNumChannels() >= 2) ? fxReturnBus->getWritePointer(1) : fxOutL;
+
     for (int i = 0; i < numSamples; ++i)
     {
         fxReturn_ += (fxReturnTarget_ - fxReturn_) * 0.0015f;
@@ -532,9 +621,19 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
         delayLineR_[sw] = dlyR[i] * fxReturn_ + fltL * 0.38f;
         delayWritePos_ = (delayWritePos_ + 1) % dlyLen;
 
-        // Sum dry + reverb return + delay return into bus
-        dryL[i] += revL[i] * fxReturn_ + fltL;
-        dryR[i] += revR[i] * fxReturn_ + fltR;
+        const float wetL = revL[i] * fxReturn_ + fltL;
+        const float wetR = revR[i] * fxReturn_ + fltR;
+
+        if (fxOutL != nullptr)
+        {
+            fxOutL[i] += wetL;
+            if (fxOutR != nullptr && fxOutR != fxOutL)
+                fxOutR[i] += wetR;
+        }
+
+        // Sum dry + reverb return + delay return into main stereo bus
+        dryL[i] += wetL;
+        dryR[i] += wetR;
     }
 
     // Master bus compressor
@@ -545,16 +644,116 @@ void DrumEngine::process(juce::AudioBuffer<float>& outputBuffer, int numSamples)
         compressor_.process(mixCtx);
     }
 
-    // Write to output buffer with smooth master gain
-    const int outCh = outputBuffer.getNumChannels();
+    // Write to main output buffer with smooth master gain
+    const int outCh = mainBus.getNumChannels();
     for (int i = 0; i < numSamples; ++i)
     {
         masterGain_ += (masterGainTarget_ - masterGain_) * 0.002f;
         const float l = dryL[i] * masterGain_;
         const float r = dryR[i] * masterGain_;
-        if (outCh >= 1) outputBuffer.addSample(0, i, l);
-        if (outCh >= 2) outputBuffer.addSample(1, i, r);
+        if (outCh >= 1) mainBus.addSample(0, i, l);
+        if (outCh >= 2) mainBus.addSample(1, i, r);
     }
 }
 
+bool DrumEngine::renderOfflineLoop(const std::array<SampleTrack, 8>& tracks,
+                                   double bpm,
+                                   int swingPct,
+                                   int stemTrackIndex,
+                                   double sampleRate,
+                                   juce::AudioBuffer<float>& outLoop)
+{
+    const double sr = sampleRate > 8000.0 ? sampleRate : 44100.0;
+    const double safeBpm = std::max(40.0, bpm);
+    const double swingRatio = juce::jlimit(0, 65, swingPct) / 100.0;
+    const int loopSteps = computeTracksLoopSteps(tracks);
+    const double sixteenthSec = 60.0 / safeBpm / 4.0;
+    const int passSamples = std::max(1, static_cast<int>(std::llround(loopSteps * sixteenthSec * sr)));
+
+    constexpr int kBlockSize = 512;
+    DrumEngine offline;
+    offline.prepare(sr, kBlockSize);
+    offline.setBpm(safeBpm);
+    offline.setMasterVolume(masterGainTarget_);
+    offline.setFxReturn(fxReturnTarget_);
+
+    // Snapshot loaded custom samples so stems/masters include user WAVs
+    {
+        const juce::SpinLock::ScopedLockType lock(sampleLock_);
+        offline.customSamples_ = customSamples_;
+    }
+
+    // Precompute step start sample positions for 2 full passes
+    struct ScheduledHit { int64_t samplePos; int trackIndex; int velocity; };
+    std::vector<ScheduledHit> schedule;
+    schedule.reserve(static_cast<size_t>(loopSteps * 4));
+
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        const int64_t passOffset = static_cast<int64_t>(pass) * passSamples;
+        for (int step = 0; step < loopSteps; ++step)
+        {
+            const bool isOdd = (step & 1) != 0;
+            const int pairIdx = step / 2;
+            const double stepBeats = static_cast<double>(pairIdx) * 0.5
+                                   + (isOdd ? (0.25 * (1.0 + swingRatio * 0.5)) : 0.0);
+            const int64_t pos = passOffset + static_cast<int64_t>(std::llround(stepBeats * (60.0 / safeBpm) * sr));
+
+            for (int ti = 0; ti < 8; ++ti)
+            {
+                if (stemTrackIndex >= 0 && ti != stemTrackIndex)
+                    continue;
+                const auto& t = tracks[static_cast<size_t>(ti)];
+                if (t.muted && stemTrackIndex < 0)
+                    continue;
+                const int localIdx = step % std::max(1, t.lengthInt());
+                if (t.steps[static_cast<size_t>(localIdx)])
+                    schedule.push_back({ pos, ti, t.velocities[static_cast<size_t>(localIdx)] });
+            }
+        }
+    }
+
+    std::sort(schedule.begin(), schedule.end(),
+              [](const ScheduledHit& a, const ScheduledHit& b) { return a.samplePos < b.samplePos; });
+
+    outLoop.setSize(2, passSamples);
+    outLoop.clear();
+
+    juce::AudioBuffer<float> block(2, kBlockSize);
+    const int64_t totalSamples = static_cast<int64_t>(passSamples) * 2;
+    size_t hitIdx = 0;
+
+    for (int64_t cursor = 0; cursor < totalSamples; cursor += kBlockSize)
+    {
+        const int chunk = static_cast<int>(std::min<int64_t>(kBlockSize, totalSamples - cursor));
+        block.clear(0, chunk);
+
+        while (hitIdx < schedule.size() && schedule[hitIdx].samplePos < cursor + chunk)
+        {
+            const int offset = static_cast<int>(std::max<int64_t>(0, schedule[hitIdx].samplePos - cursor));
+            offline.trigger(tracks[static_cast<size_t>(schedule[hitIdx].trackIndex)], offset, schedule[hitIdx].velocity);
+            ++hitIdx;
+        }
+
+        offline.process(block, chunk);
+
+        // Extract Pass 2 only for seamless loop-tail continuity
+        if (cursor + chunk > passSamples)
+        {
+            const int64_t dstStart64 = std::max<int64_t>(0, cursor - passSamples);
+            const int srcStart = static_cast<int>(std::max<int64_t>(0, static_cast<int64_t>(passSamples) - cursor));
+            const int copyCount = chunk - srcStart;
+            const int dstStart = static_cast<int>(dstStart64);
+            if (copyCount > 0 && dstStart + copyCount <= passSamples)
+            {
+                outLoop.copyFrom(0, dstStart, block, 0, srcStart, copyCount);
+                outLoop.copyFrom(1, dstStart, block, 1, srcStart, copyCount);
+            }
+        }
+    }
+
+    return true;
+}
+
 } // namespace nocturn
+

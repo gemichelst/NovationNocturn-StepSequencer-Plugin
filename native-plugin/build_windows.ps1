@@ -5,7 +5,7 @@ Set-Location $PSScriptRoot
 $BuildDir = "build-win"
 $BuildType = "Release"
 
-Write-Host "=== Building NOCTURN.sequencer v1.9.0.1 (VST3 + Standalone) ==="
+Write-Host "=== Building NOCTURN.sequencer v1.0.0 (VST3 + Standalone) ==="
 
 cmake -S . -B $BuildDir -DNOCTURN_ENABLE_LIBUSB=ON
 cmake --build $BuildDir --config $BuildType --parallel

@@ -1,5 +1,12 @@
 #include "NocturnDriverBridge.h"
 
+#if defined(__APPLE__) && NOCTURN_HAS_IOKIT
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
+#include <IOKit/IOCFPlugIn.h>
+#include <IOKit/usb/IOUSBLib.h>
+#endif
+
 #if NOCTURN_HAS_LIBUSB
 #include <libusb.h>
 #endif
@@ -233,17 +240,206 @@ void NocturnDriverBridge::oscMessageReceived(const juce::OSCMessage& message)
 
 bool NocturnDriverBridge::isUsbDriverCompiled() const noexcept
 {
-#if NOCTURN_HAS_LIBUSB
+#if (defined(__APPLE__) && NOCTURN_HAS_IOKIT) || NOCTURN_HAS_LIBUSB
     return true;
 #else
     return false;
 #endif
 }
 
+bool NocturnDriverBridge::isUsingIoKit() const noexcept
+{
+#if defined(__APPLE__) && NOCTURN_HAS_IOKIT
+    return true;
+#else
+    return false;
+#endif
+}
+
+juce::String NocturnDriverBridge::getActiveTransportName() const
+{
+    if (usbConnected_.load())
+        return isUsingIoKit() ? "Direct USB (IOKit)" : "Direct USB (libusb)";
+    if (midiOutput_)
+        return "MIDI (" + connectedOutputName_ + ")";
+    if (oscConnected_)
+        return "OSC (UDP)";
+    return "Disconnected";
+}
+
+void NocturnDriverBridge::setTransportBackend(TransportBackend backend)
+{
+    backend_.store(backend);
+    if (backend == TransportBackend::DirectUsb || backend == TransportBackend::Auto)
+    {
+        if (!usbConnected_.load() && isUsbDriverCompiled())
+            startDirectUsb();
+    }
+    else if (usbConnected_.load())
+    {
+        stopDirectUsb();
+    }
+}
+
 bool NocturnDriverBridge::startDirectUsb(uint16_t vid, uint16_t pid, uint8_t inEp, uint8_t outEp)
 {
-#if NOCTURN_HAS_LIBUSB
     stopDirectUsb();
+
+#if defined(__APPLE__) && NOCTURN_HAS_IOKIT
+    juce::ignoreUnused(inEp, outEp);
+    CFMutableDictionaryRef matching = IOServiceMatching(kIOUSBDeviceClassName);
+    if (!matching) return false;
+
+    const SInt32 v = static_cast<SInt32>(vid);
+    const SInt32 p = static_cast<SInt32>(pid);
+    CFNumberRef vidRef = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &v);
+    CFNumberRef pidRef = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &p);
+    CFDictionarySetValue(matching, CFSTR(kUSBVendorID), vidRef);
+    CFDictionarySetValue(matching, CFSTR(kUSBProductID), pidRef);
+    CFRelease(vidRef);
+    CFRelease(pidRef);
+
+    io_service_t usbDevice = IOServiceGetMatchingService(kIOMasterPortDefault, matching);
+    if (!usbDevice) return false;
+
+    IOCFPlugInInterface** plugInInterface = nullptr;
+    SInt32 score = 0;
+    kern_return_t kr = IOCreatePlugInInterfaceForService(
+        usbDevice, kIOUSBDeviceUserClientTypeID, kIOCFPlugInInterfaceID, &plugInInterface, &score);
+    IOObjectRelease(usbDevice);
+    if (kr != KERN_SUCCESS || !plugInInterface) return false;
+
+    IOUSBDeviceInterface** dev = nullptr;
+    HRESULT hr = (*plugInInterface)->QueryInterface(
+        plugInInterface, CFUUIDGetUUIDBytes(kIOUSBDeviceInterfaceID), reinterpret_cast<LPVOID*>(&dev));
+    (*plugInInterface)->Release(plugInInterface);
+    if (hr != S_OK || !dev) return false;
+
+    if ((*dev)->USBDeviceOpen(dev) != kIOReturnSuccess)
+    {
+        (*dev)->Release(dev);
+        return false;
+    }
+
+    // Enumerate first USB interface (Novation Nocturn exposes Interrupt IN 0x81 & OUT 0x02 on Interface 0)
+    IOUSBFindInterfaceRequest req;
+    req.bInterfaceClass    = kIOUSBFindInterfaceDontCare;
+    req.bInterfaceSubClass = kIOUSBFindInterfaceDontCare;
+    req.bInterfaceProtocol = kIOUSBFindInterfaceDontCare;
+    req.bAlternateSetting  = kIOUSBFindInterfaceDontCare;
+
+    io_iterator_t it = 0;
+    kr = (*dev)->CreateInterfaceIterator(dev, &req, &it);
+    if (kr != kIOReturnSuccess || !it)
+    {
+        (*dev)->USBDeviceClose(dev);
+        (*dev)->Release(dev);
+        return false;
+    }
+
+    io_service_t usbInterface = IOIteratorNext(it);
+    IOObjectRelease(it);
+    if (!usbInterface)
+    {
+        (*dev)->USBDeviceClose(dev);
+        (*dev)->Release(dev);
+        return false;
+    }
+
+    IOCFPlugInInterface** ifPlugIn = nullptr;
+    kr = IOCreatePlugInInterfaceForService(
+        usbInterface, kIOUSBInterfaceUserClientTypeID, kIOCFPlugInInterfaceID, &ifPlugIn, &score);
+    IOObjectRelease(usbInterface);
+    if (kr != KERN_SUCCESS || !ifPlugIn)
+    {
+        (*dev)->USBDeviceClose(dev);
+        (*dev)->Release(dev);
+        return false;
+    }
+
+    IOUSBInterfaceInterface** intf = nullptr;
+    hr = (*ifPlugIn)->QueryInterface(
+        ifPlugIn, CFUUIDGetUUIDBytes(kIOUSBInterfaceInterfaceID), reinterpret_cast<LPVOID*>(&intf));
+    (*ifPlugIn)->Release(ifPlugIn);
+    if (hr != S_OK || !intf)
+    {
+        (*dev)->USBDeviceClose(dev);
+        (*dev)->Release(dev);
+        return false;
+    }
+
+    if ((*intf)->USBInterfaceOpen(intf) != kIOReturnSuccess)
+    {
+        (*intf)->Release(intf);
+        (*dev)->USBDeviceClose(dev);
+        (*dev)->Release(dev);
+        return false;
+    }
+
+    UInt8 numEndpoints = 0;
+    (*intf)->GetNumEndpoints(intf, &numEndpoints);
+    uint8_t inPipe = 0, outPipe = 0;
+    for (UInt8 i = 1; i <= numEndpoints; ++i)
+    {
+        UInt8 dir = 0, num = 0, xferType = 0, interval = 0;
+        UInt16 maxPkt = 0;
+        if ((*intf)->GetPipeProperties(intf, i, &dir, &num, &xferType, &maxPkt, &interval) == kIOReturnSuccess)
+        {
+            if (xferType == kUSBInterrupt && dir == kUSBIn && inPipe == 0) inPipe = i;
+            if (xferType == kUSBInterrupt && dir == kUSBOut && outPipe == 0) outPipe = i;
+        }
+    }
+    if (inPipe == 0 || outPipe == 0)
+    {
+        (*intf)->USBInterfaceClose(intf);
+        (*intf)->Release(intf);
+        (*dev)->USBDeviceClose(dev);
+        (*dev)->Release(dev);
+        return false;
+    }
+
+    usbHandle_ = intf;
+    usbInPipe_ = inPipe;
+    usbOutPipe_ = outPipe;
+    usbRunning_.store(true);
+    usbConnected_.store(true);
+
+    usbThread_ = std::thread([this, dev, intf, inPipe]()
+    {
+        uint8_t buf[8] {};
+        while (usbRunning_.load())
+        {
+            UInt32 size = sizeof(buf);
+            IOReturn r = (*intf)->ReadPipe(intf, inPipe, buf, &size);
+            if (r == kIOReturnSuccess && size >= 3 && onMidiCc_)
+            {
+                const int cc = buf[1] & 0x7F;
+                const int val = buf[2] & 0x7F;
+                juce::MessageManager::callAsync([this, cc, val]()
+                {
+                    if (onMidiCc_)
+                        onMidiCc_(protocol::kDefaultChannelOneIdx, cc, val, "Nocturn IOKit USB");
+                });
+            }
+            else if (r == kIOReturnAborted || r == kIOReturnNoDevice)
+            {
+                break;
+            }
+            else
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(4));
+            }
+        }
+        (*intf)->USBInterfaceClose(intf);
+        (*intf)->Release(intf);
+        (*dev)->USBDeviceClose(dev);
+        (*dev)->Release(dev);
+        usbHandle_ = nullptr;
+        usbConnected_.store(false);
+    });
+    return true;
+
+#elif NOCTURN_HAS_LIBUSB
     libusb_context* ctx = nullptr;
     if (libusb_init(&ctx) != 0) return false;
     libusb_device_handle* handle = libusb_open_device_with_vid_pid(ctx, vid, pid);
@@ -292,6 +488,13 @@ bool NocturnDriverBridge::startDirectUsb(uint16_t vid, uint16_t pid, uint8_t inE
 void NocturnDriverBridge::stopDirectUsb()
 {
     usbRunning_.store(false);
+#if defined(__APPLE__) && NOCTURN_HAS_IOKIT
+    if (usbHandle_ != nullptr)
+    {
+        auto** intf = static_cast<IOUSBInterfaceInterface**>(usbHandle_);
+        (*intf)->AbortPipe(intf, usbInPipe_);
+    }
+#endif
     if (usbThread_.joinable())
         usbThread_.join();
     usbHandle_ = nullptr;
@@ -300,7 +503,12 @@ void NocturnDriverBridge::stopDirectUsb()
 
 void NocturnDriverBridge::sendRawUsbPacket(uint8_t ctrlNum, uint8_t value)
 {
-#if NOCTURN_HAS_LIBUSB
+#if defined(__APPLE__) && NOCTURN_HAS_IOKIT
+    if (!usbConnected_.load() || usbHandle_ == nullptr) return;
+    auto** intf = static_cast<IOUSBInterfaceInterface**>(usbHandle_);
+    uint8_t pkt[3] = { 0xB0, ctrlNum, value };
+    (*intf)->WritePipe(intf, usbOutPipe_, pkt, sizeof(pkt));
+#elif NOCTURN_HAS_LIBUSB
     if (!usbConnected_.load() || usbHandle_ == nullptr) return;
     uint8_t pkt[3] = { 0xB0, ctrlNum, value };
     int transferred = 0;
@@ -309,6 +517,42 @@ void NocturnDriverBridge::sendRawUsbPacket(uint8_t ctrlNum, uint8_t value)
 #else
     juce::ignoreUnused(ctrlNum, value);
 #endif
+}
+
+void NocturnDriverBridge::sendRingMode(uint8_t ctrlNum, LedRingMode mode)
+{
+    uint8_t modeByte = protocol::kUsbRingModeMinMax;
+    switch (mode)
+    {
+        case LedRingMode::MinMax:     modeByte = protocol::kUsbRingModeMinMax; break;
+        case LedRingMode::CenterZero: modeByte = protocol::kUsbRingModeCenterZero; break;
+        case LedRingMode::SingleDot:  modeByte = protocol::kUsbRingModeSingleDot; break;
+    }
+
+    // Nocturn hardware ring mode packet: [0xB0, ctrlNum + 0x08 (style reg), modeByte]
+    if (usbConnected_.load())
+    {
+#if defined(__APPLE__) && NOCTURN_HAS_IOKIT
+        if (usbHandle_ != nullptr)
+        {
+            auto** intf = static_cast<IOUSBInterfaceInterface**>(usbHandle_);
+            uint8_t pkt[3] = { 0xB0, static_cast<uint8_t>(ctrlNum + 8), modeByte };
+            (*intf)->WritePipe(intf, usbOutPipe_, pkt, sizeof(pkt));
+        }
+#elif NOCTURN_HAS_LIBUSB
+        if (usbHandle_ != nullptr)
+        {
+            uint8_t pkt[3] = { 0xB0, static_cast<uint8_t>(ctrlNum + 8), modeByte };
+            int transferred = 0;
+            libusb_interrupt_transfer(static_cast<libusb_device_handle*>(usbHandle_),
+                                      usbOutEp_, pkt, sizeof(pkt), &transferred, 20);
+        }
+#endif
+    }
+    else
+    {
+        juce::ignoreUnused(ctrlNum, modeByte);
+    }
 }
 
 } // namespace nocturn

@@ -111,7 +111,7 @@ void NocturnHardwareComponent::refresh()
         const int cc = (c && c->midiNum >= 0) ? c->midiNum : (112 + i);
         const bool on = bs[static_cast<size_t>(i)];
         auto& b = buttons_[static_cast<size_t>(i)];
-        b.setButtonText("B" + juce::String(i + 1) + " · CC " + juce::String(cc));
+        b.setButtonText("B" + juce::String(i + 1) + " | CC " + juce::String(cc));
         b.setColour(juce::TextButton::buttonColourId, on ? theme::kAmber500.withAlpha(0.22f) : theme::kZinc900);
         b.setColour(juce::ComboBox::outlineColourId, on ? theme::kAmber400 : theme::kZinc700);
         b.setColour(juce::TextButton::textColourOffId, on ? theme::kAmber200 : theme::kZinc400);
@@ -126,7 +126,7 @@ void NocturnHardwareComponent::refresh()
     const auto* sd = NocturnMappingEngine::findControl(ctrls, "speedDial");
     const auto* sdTouch = NocturnMappingEngine::findControl(ctrls, "speedDialTouch");
     const juce::String sdSub = "IN " + juce::String(sd && sd->ctrlInNum >= 0 ? sd->ctrlInNum : 74) +
-                               " · OUT " + juce::String(sd && sd->ctrlOutNum >= 0 ? sd->ctrlOutNum : 80);
+                               " | OUT " + juce::String(sd && sd->ctrlOutNum >= 0 ? sd->ctrlOutNum : 80);
     speedDial_->setLabels("speedDial", sdSub, sd ? sd->mode : "");
     speedDial_->setValue(proc_.getVirtualSpeedDial());
     speedDial_->setTouched(proc_.getVirtualSpeedDialTouched());
@@ -162,7 +162,7 @@ void NocturnHardwareComponent::paint(juce::Graphics& g)
     g.drawRoundedRectangle(chip, 4.0f, 1.0f);
     g.setColour(theme::kZinc400);
     g.setFont(theme::monoFont(10.0f));
-    g.drawText("VID 0x1235 · PID 0x000A", chip.toNearestInt(), juce::Justification::centred, false);
+    g.drawText("VID 0x1235 | PID 0x000A", chip.toNearestInt(), juce::Justification::centred, false);
 
     g.setColour(theme::kZinc400);
     g.setFont(theme::uiFont(11.5f));
@@ -186,10 +186,10 @@ void NocturnHardwareComponent::paint(juce::Graphics& g)
     g.drawText("Crossfader", 36, 346, 80, 18, juce::Justification::centredLeft, false);
     g.setFont(theme::monoFont(10.5f));
     g.setColour(theme::kZinc500);
-    g.drawText("seq [72, 73] · Cc 72", 112, 346, 160, 18, juce::Justification::centredLeft, false);
+    g.drawText("seq [72, 73] | Cc 72", 112, 346, 160, 18, juce::Justification::centredLeft, false);
     g.setColour(theme::kZinc300);
     g.drawText("8-bit: " + juce::String(xf) + "/255   MSB " + juce::String(xf >> 1) +
-               " · LSB " + juce::String((xf & 1) << 6),
+               " | LSB " + juce::String((xf & 1) << 6),
                static_cast<int>(leftW - 310), 346, 210, 18, juce::Justification::centredRight, false);
 
     // Right Speed Dial panel

@@ -63,15 +63,23 @@ public:
     void handleResetCustomSample(int trackIndex);
 
     void handleKnobParamChange(int trackIndex, KnobAttribute attr, int value, int delta);
+    void handleKnobParamFloatChange(int trackIndex, KnobAttribute attr, float value, float delta);
     void handleKnobTouch(int trackIndex, bool touched);
     void handleStepToggle(int trackIndex, int globalStepIdx);
+    void handleStepHoldStart(int globalStepIdx);
+    void handleStepHoldEnd(int globalStepIdx);
+    int  getHeldStep() const noexcept { return heldStep_.load(); }
     void handleSpeedDialSequencerChange(int nextVal, int delta);
     void handleSequencerSpeedDialButton(bool pressed);
     void handleSelectAttrIndex(int idx);
+    void handleSelectBank(KnobBank bank);
+    void handleToggleBank();
     void handleSelectSample(int idx, bool triggerSound = false);
     void handleSelectPage(int page);
     void handleSetTrackLength(int trackIndex, StepLength len);
     void handleSetAllTracksLength(StepLength len);
+    void handleSetTrackMidiNote(int trackIndex, int midiNote);
+    void handleSetTrackOutputRoute(int trackIndex, OutputRoute route);
     void handleCopyPageToNext(int trackIndex, int fromPage);
     void handleToggleFollowPlayhead();
     void handleToggleShift();
@@ -81,6 +89,12 @@ public:
     void handleSelectPatternPreset(const juce::String& presetId);
     void handleSavePattern(const juce::String& name, const juce::String& projectTitle = {});
     void handleLoadSavedPattern(const juce::String& id);
+
+    // Drag-and-drop & file export helpers (SMF Format 0 MIDI + 2-pass loop-optimized WAV)
+    juce::File exportMidiToTempFile();
+    juce::File exportWavToTempFile(int stemTrackIndex);
+    bool saveMidiClipToFile(const juce::File& target);
+    bool saveWavStemToFile(int stemTrackIndex, const juce::File& target);
 
     // Virtual Controller tab state & handlers
     ActiveTab getActiveTab() const noexcept { return activeTab_.load(); }
@@ -124,6 +138,7 @@ public:
     void setMidiNotice(const juce::String& msg);
     void clearMidiNotice();
     void connectPreferredMidi();
+    void applyTransportBackend(TransportBackend backend);
     bool isStandalone() const noexcept { return wrapperType == wrapperType_Standalone; }
     bool isSyncToHost() const noexcept { return !isStandalone(); }
     void setSyncToHost(bool sync);
@@ -134,6 +149,7 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    int computeSpeedDialLedPos() const;
     void pushLog(bool isInbound,
                  const ExpandedControl* ctrl,
                  const juce::String& fallbackName,
@@ -163,6 +179,10 @@ private:
     juce::AbstractFifo   inMidiFifo_ { 128 };
     std::array<IncomingCcMsg, 128> inMidiBuf_ {};
 
+    // Audio-thread pending live MIDI Note Offs
+    struct PendingNoteOff { int64_t remainingSamples; int channel; int note; };
+    std::vector<PendingNoteOff> pendingNoteOffs_;
+
     // Reusable audio-thread scratch vectors (pre-reserved in prepareToPlay)
     std::vector<SequencerEngine::StepHit>         scratchHits_;
     std::vector<SequencerEngine::VisualStepEvent> scratchVisuals_;
@@ -175,10 +195,12 @@ private:
     std::atomic<int> sweepStep_ { -1 };
     int64_t          nextSweepStepMs_ = 0;
 
-    // Speed Dial SHIFT tap/hold tracking
-    int64_t shiftPressTimeMs_ = 0;
-    bool    shiftActionUsed_  = false;
-    int     xfaderCoarse_     = 0;
+    // Speed Dial SHIFT tap/hold & double-tap Bank toggle tracking
+    int64_t          shiftPressTimeMs_  = 0;
+    int64_t          lastSpeedTapMs_    = 0;
+    bool             shiftActionUsed_   = false;
+    std::atomic<int> heldStep_          { -1 };
+    int              xfaderCoarse_      = 0;
 
     // Virtual Controller state
     std::array<int, 8>   virtualKnobs_       { 24, 48, 64, 90, 110, 52, 76, 32 };
